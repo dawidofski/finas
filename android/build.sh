@@ -12,7 +12,7 @@ if [ -d "$work/src/res" ]; then "$tools/aapt2" compile --dir "$work/src/res" -o 
 "$tools/aapt2" link -I "$jar" --manifest "$work/src/AndroidManifest.xml" --java "$work/gen" \
   --min-sdk-version 26 --target-sdk-version 34 --version-code "${VERSION:-1}" --version-name "1.${VERSION:-1}" -o "$work/a.apk" "${res[@]}"
 find "$work/src/java" "$work/gen" -name '*.java' > "$work/list"
-javac -Xlint:all,-options,-serial,-this-escape -Werror --release 17 -classpath "$jar" -d "$work/classes" @"$work/list"
+javac -Xlint:all,-options,-serial -Werror --release 17 -classpath "$jar" -d "$work/classes" @"$work/list"
 find "$work/classes" -name '*.class' > "$work/classlist"
 "$tools/d8" --release --min-api 26 --lib "$jar" --output "$work/dex" @"$work/classlist"
 (cd "$work/dex" && zip -q "$work/a.apk" classes.dex)
