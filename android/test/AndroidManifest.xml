@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stands in for the installed finance app in the emulator test: same address written into it, and it takes a shared CSV. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.fakefinance">
+    <application android:label="Fake finance">
+        <meta-data android:name="org.chromium.webapk.shell_apk.startUrl" android:value="https://dawidofski.github.io/finas/" />
+        <activity android:name=".Taker" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/csv" /></intent-filter>
+        </activity>
+    </application>
+</manifest>

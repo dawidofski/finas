@@ -1,0 +1,43 @@
+name: Companion app
+
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build (unsigned; it is signed on the owner's own computer)
+        run: |
+          export JAVA_HOME=$JAVA_HOME_17_X64 PATH=$JAVA_HOME_17_X64/bin:$PATH VERSION=${{ github.run_number }}
+          mkdir -p out shots
+          bash android/build.sh android/app out/companion-unsigned.apk
+          bash android/build.sh android/app /tmp/companion-test.apk com.android.shell
+          bash android/build.sh android/test /tmp/fake.apk
+          cp $ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar out/
+          keytool -genkeypair -keystore /tmp/k -storepass testtest -alias t -keyalg RSA -dname CN=test
+          for f in companion-test fake; do $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks /tmp/k --ks-pass pass:testtest /tmp/$f.apk; done
+      - uses: actions/upload-artifact@v4
+        with: { name: companion, path: out }
+      - name: Test in an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+          image='system-images;android-35;default;x86_64'
+          yes | sdkmanager --install emulator "$image" > /dev/null
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_6
+          (emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > shots/emulator.log 2>&1 &)
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 10
+          timeout 420 bash android/test/emulator.sh /tmp/companion-test.apk /tmp/fake.apk shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: test, path: shots }

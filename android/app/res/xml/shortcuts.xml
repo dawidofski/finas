@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="list" android:enabled="true" android:shortcutShortLabel="@string/shortcut">
+        <intent
+            android:action="io.github.dawidofski.finas.companion.LIST"
+            android:targetPackage="io.github.dawidofski.finas.companion"
+            android:targetClass="io.github.dawidofski.finas.companion.MainActivity" />
+    </shortcut>
+</shortcuts>
