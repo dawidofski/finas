@@ -866,7 +866,7 @@ describe('Transactions: naming the merchant behind a transaction (§11, §34.3)'
   it('creates the merchant, stores the pattern and files the transaction under it', async () => {
     await db.transactions.add(tx({ description: 'Compra en TIENDA EJEMPLO MADRID' }))
     render(<Transactions />)
-    const dialog = await openEditor('TIENDA EJEMPLO MADRID')
+    const dialog = await openEditor('Tienda Ejemplo Madrid')
     // A fresh install has no merchants, so the list on its own offers the owner nothing: naming is the only way in.
     expect(within(within(dialog).getByLabelText('Merchant')).getAllByRole('option').map((o) => o.textContent)).toEqual(['None'])
 
@@ -891,13 +891,13 @@ describe('Transactions: naming the merchant behind a transaction (§11, §34.3)'
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect((await db.annotations.get('tx1'))?.merchantId).toBe(merchants[0]?.id)
-    expect(await rowOf('TIENDA EJEMPLO MADRID')).toHaveTextContent('Tienda Ejemplo')
+    expect(await rowOf('Tienda Ejemplo Madrid')).toHaveTextContent('Tienda Ejemplo')
   })
 
   it('does nothing for a name that is only whitespace, without taking focus off the button', async () => {
     await db.transactions.add(tx({ description: 'Compra en TIENDA EJEMPLO MADRID' }))
     render(<Transactions />)
-    const dialog = await openEditor('TIENDA EJEMPLO MADRID')
+    const dialog = await openEditor('Tienda Ejemplo Madrid')
     const button = nameButton(dialog)
     expect(button).toHaveAttribute('aria-disabled', 'true') // nothing typed yet
     change('Merchant name', '   ', dialog)
@@ -917,7 +917,7 @@ describe('Transactions: naming the merchant behind a transaction (§11, §34.3)'
   it('names the merchant from the keyboard: Enter in the field does it, instead of saving the editor', async () => {
     await db.transactions.add(tx({ description: 'Pago en SUPERMERCADO EJEMPLO BARCELONA' }))
     render(<Transactions />)
-    const dialog = await openEditor('SUPERMERCADO EJEMPLO')
+    const dialog = await openEditor('Supermercado Ejemplo')
     change('Merchant name', 'Supermercado Ejemplo', dialog)
     fireEvent.keyDown(within(dialog).getByLabelText('Merchant name'), { key: 'Enter' })
     expect(await within(dialog).findByRole('status')).toHaveTextContent('Supermercado Ejemplo')
@@ -944,7 +944,7 @@ describe('Transactions: naming the merchant behind a transaction (§11, §34.3)'
     await db.transactions.add(tx({ description: 'Compra en TIENDA EJEMPLO MADRID', deletedAt: 5 }))
     render(<Transactions />)
     fireEvent.click(await screen.findByRole('button', { name: 'Deleted (1)' }))
-    const dialog = await openEditor('TIENDA EJEMPLO MADRID')
+    const dialog = await openEditor('Tienda Ejemplo Madrid')
     expect(within(dialog).queryByLabelText('Merchant name')).toBeNull()
     expect(within(dialog).queryByRole('button', { name: 'Name this merchant' })).toBeNull()
   })
@@ -960,7 +960,7 @@ describe('The whole learning loop, from a fresh install (§11)', () => {
     render(<Transactions />)
 
     // 1. The owner names the merchant on one purchase, through the control the screen gives them.
-    let dialog = await openEditor('TIENDA EJEMPLO MADRID')
+    let dialog = await openEditor('Tienda Ejemplo Madrid')
     change('Merchant name', 'Tienda Ejemplo', dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Name this merchant' }))
     await within(dialog).findByRole('status')
@@ -970,7 +970,7 @@ describe('The whole learning loop, from a fresh install (§11)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
     // 3. The second purchase is never named: the pattern stored by the first has to carry it.
-    dialog = await openEditor('TIENDA EJEMPLO BARCELONA')
+    dialog = await openEditor('Tienda Ejemplo Barcelona')
     change(/^Category$/, 'cat.groceries', dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

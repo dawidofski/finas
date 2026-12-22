@@ -3,7 +3,7 @@ import { resolveMany } from '../../db/annotations'
 import { db } from '../../db/db'
 import { monthlyBudget } from '../../budget/month'
 import { cached } from '../../analytics/cache'
-import { moodBreakdown, reasonBreakdown, worthwhileBreakdown, type AnnotatedRow } from '../../analytics/annotated'
+import { reasonBreakdown, worthwhileBreakdown, type AnnotatedRow } from '../../analytics/annotated'
 import { SMALL_PURCHASE_CEILING_CENTS, afterPayday, smallPurchases, type AfterPayday, type SmallPurchases } from '../../analytics/habits'
 import { changeFrom, monthSeries, type MonthPoint } from '../../analytics/series'
 import { unusualIn, type UnusualRow } from '../../analytics/unusual'
@@ -124,7 +124,6 @@ interface Detail {
   small: SmallPurchases
   smallByMonth: Array<{ month: string; cents: number }>
   payday: AfterPayday | null
-  mood: AnnotatedRow[]
   reason: AnnotatedRow[]
   worth: AnnotatedRow[]
 }
@@ -346,13 +345,13 @@ export default function Reports({ today, computedAt, month: shown }: { today: st
       const current = points[points.length - 1]
       if (!current || !current.hasData) return { points, detail: null }
       const run = unbrokenRun(points)
-      const [categories, unusual, small, payday, mood, reason, worth, smallRun] = await Promise.all([
+      const [categories, unusual, small, payday, reason, worth, smallRun] = await Promise.all([
         categorySpend(month, today, computedAt), unusualPurchases(month, computedAt), smallPurchases(month, SMALL_PURCHASE_CEILING_CENTS, computedAt),
-        afterPayday(month, computedAt), moodBreakdown(month, computedAt), reasonBreakdown(month, computedAt), worthwhileBreakdown(month, computedAt),
+        afterPayday(month, computedAt), reasonBreakdown(month, computedAt), worthwhileBreakdown(month, computedAt),
         Promise.all(run.map((p) => smallPurchases(p.month, SMALL_PURCHASE_CEILING_CENTS, computedAt))),
       ])
       const smallByMonth = run.map((p, i) => ({ month: p.month, cents: (smallRun[i] as SmallPurchases).totalCents }))
-      return { points, detail: { categories, unusual, small, smallByMonth, payday, mood, reason, worth } }
+      return { points, detail: { categories, unusual, small, smallByMonth, payday, reason, worth } }
     })().then(
       (d: Loaded) => {
         if (mine !== latest.current) return
@@ -409,7 +408,6 @@ export default function Reports({ today, computedAt, month: shown }: { today: st
       <UnusualPanel report={detail.unusual} title={title} />
       <SmallPanel small={detail.small} byMonth={detail.smallByMonth} partial={partial} title={title} />
       <PaydayPanel payday={detail.payday} month={month} today={today} partial={partial} title={title} />
-      <AnnotatedPanel id="reports-mood" heading="Purchases by mood" noun="Mood recorded" none="a mood recorded" rows={detail.mood} title={title} hint={<><a href="#/">Note today's mood</a> on the Dashboard to see this.</>} />
       <AnnotatedPanel id="reports-reason" heading="Purchases by reason you gave" noun="Reason recorded" none="a reason recorded" rows={detail.reason} title={title} hint={<>Open a purchase in <a href="#/transactions">Transactions</a> and choose a reason to see this.</>} />
       <AnnotatedPanel id="reports-worth" heading="Looking back: worth it or not" noun="Looked back at" none="a judgement of whether it was worth it" rows={detail.worth} title={title} hint={<><a href="#/worth-it">Answer for a purchase</a> whether it was worth it to see this.</>} />
     </section>

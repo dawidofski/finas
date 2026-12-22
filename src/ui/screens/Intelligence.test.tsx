@@ -67,12 +67,22 @@ beforeEach(async () => {
 })
 afterEach(() => { vi.restoreAllMocks() })
 
+describe('Intelligence screen: as the owner sees it', () => {
+  it('asks nothing about mood, and shows no question it cannot answer yet', async () => {
+    render(<Intelligence today={TODAY} computedAt={AT} />)
+    await settled()
+    expect(await screen.findByText(/Nothing stands out yet/)).toBeInTheDocument()
+    expect(screen.queryByText('Needs more data')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/mood|stressed|bored/i)
+  })
+})
+
 describe('Intelligence screen: what has been learned', () => {
   it('says what was learned per merchant, with the number of corrections behind it, and what is still short', async () => {
     await merchant('m1', 'Supermercado Ejemplo'); await merchant('m2', 'Tienda Ejemplo')
     await correct('a', 'm1', 'cat.groceries'); await correct('b', 'm1', 'cat.groceries'); await correct('c', 'm1', 'cat.groceries')
     await correct('d', 'm2', 'cat.shopping')
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     const learned = within(await screen.findByRole('list', { name: 'Learned merchants' })).getAllByRole('listitem')
     expect(learned).toHaveLength(1)
@@ -87,7 +97,7 @@ describe('Intelligence screen: what has been learned', () => {
   })
 
   it('says plainly that it has learned nothing yet, rather than showing an empty table', async () => {
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     expect(screen.getByText(/Nothing learned yet/)).toHaveTextContent(/corrected it the same way twice/)
     expect(screen.getByText(/have not corrected any merchant/)).toBeInTheDocument()
@@ -100,7 +110,7 @@ describe('Intelligence screen: what has been learned', () => {
   it('still says nothing is learned when every merchant has only one correction, and says how many are one short', async () => {
     await merchant('m1', 'Tienda Ejemplo')
     await correct('a', 'm1', 'cat.shopping')
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     expect(screen.getByText(/Nothing learned yet/)).toHaveTextContent(/1 merchant has one correction so far/)
     expect(screen.queryByRole('list', { name: 'Learned merchants' })).not.toBeInTheDocument()
@@ -111,7 +121,7 @@ describe('Intelligence screen: what has been learned', () => {
     await merchant('m1', 'Supermercado Ejemplo'); await merchant('m2', 'Tienda Ejemplo')
     await correct('a', 'm1', 'cat.groceries'); await correct('b', 'm1', 'cat.groceries'); await correct('c', 'm2', 'cat.shopping')
     const reads = vi.spyOn(db.merchants, 'toArray')
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     await screen.findByRole('list', { name: 'Learned merchants' })
     await waitFor(() => expect(screen.queryByText(/Loading/)).not.toBeInTheDocument())
@@ -123,7 +133,7 @@ describe('Intelligence screen: what has been learned', () => {
   it('shows dates in Spanish format', async () => {
     await merchant('m1', 'Supermercado Ejemplo')
     await correct('a', 'm1', 'cat.groceries'); await correct('b', 'm1', 'cat.groceries')
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     const item = within(await screen.findByRole('list', { name: 'Learned merchants' })).getByRole('listitem')
     expect(item).toHaveTextContent('05/03/2026')
@@ -135,7 +145,7 @@ describe('Intelligence screen: what has been learned', () => {
     await merchant('m1', 'Gone')
     await correct('a', 'm1', 'cat.groceries'); await correct('b', 'm1', 'cat.groceries')
     await db.merchants.delete('m1'); await db.categories.delete('cat.groceries')
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     const item = within(await screen.findByRole('list', { name: 'Learned merchants' })).getByRole('listitem')
     expect(item).toHaveTextContent('Removed merchant: Removed category.')
@@ -148,7 +158,7 @@ describe('Intelligence screen: purchases marked not worth it', () => {
   it('shows a group with its denominator and its period, and no causal wording', async () => {
     await merchant('m1', 'Bar Pepe')
     await answered('r', [false, false, true], { merchantId: 'm1', purchaseReasonId: 'reason.impulse', moodId: 'mood.bored' })
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     const list = await screen.findByRole('list', { name: 'Not worth it, all your records' })
     const merchantItem = within(list).getByText(/^Merchant: Bar Pepe/)
@@ -163,7 +173,7 @@ describe('Intelligence screen: purchases marked not worth it', () => {
     await merchant('m1', 'Bar Pepe')
     await answered('n', [false, false, true], { merchantId: 'm1' }, '2026-11-10')
     await answered('o', [false, true, true, true], { merchantId: 'm1' }, '2026-10-10') // 1 of 4 in October
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     expect(await screen.findByText(/^Merchant: Bar Pepe/)).toHaveTextContent('3 of 7')
     fireEvent.click(screen.getByRole('button', { name: 'November 2026' }))
@@ -175,7 +185,7 @@ describe('Intelligence screen: purchases marked not worth it', () => {
   it('does not render one regretted purchase out of one as a finding, and says what is missing instead', async () => {
     await merchant('m1', 'Bar Pepe')
     await answered('x', [false], { merchantId: 'm1', purchaseReasonId: 'reason.impulse' })
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     expect(await screen.findByText(/Not enough to say anything yet/)).toHaveTextContent(
       `at least ${MIN_REGRETTED} of its purchases are marked not worth it, out of at least ${MIN_ANSWERED} you answered`)
@@ -189,7 +199,7 @@ describe('Intelligence screen: purchases marked not worth it', () => {
     // Merchant m1 and the weekday group are 2 of 3 and 1 of 1 respectively for the reason only the first purchase has.
     await answered('p', [false, false, true], { merchantId: 'm1' })
     await db.annotations.update('p0', { purchaseReasonId: 'reason.impulse' })
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     const list = await screen.findByRole('list', { name: 'Not worth it, all your records' })
     expect(within(list).getByText(/^Merchant: Bar Pepe/)).toBeInTheDocument()
@@ -198,7 +208,7 @@ describe('Intelligence screen: purchases marked not worth it', () => {
   })
 
   it('says plainly that nothing is marked yet, with what each group will need, rather than an empty list', async () => {
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     expect(await screen.findByText(/no purchase is marked as not worth it/)).toHaveTextContent(
       `at least ${MIN_REGRETTED} marked not worth it out of at least ${MIN_ANSWERED} you answered`)
@@ -215,7 +225,7 @@ describe('Intelligence screen: purchases marked not worth it', () => {
 describe('Intelligence screen: keyboard', () => {
   it('has only controls that act, they are native buttons, and focus stays on the one just used', async () => {
     await answered('p', [false, false, true])
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     await screen.findByRole('list', { name: /Not worth it/ })
     const buttons = screen.getAllByRole('button')
@@ -234,7 +244,7 @@ describe('Intelligence screen: keyboard', () => {
   })
 
   it('renders no button at all while there is nothing to act on besides the period', async () => {
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     await screen.findByText(/no purchase is marked/)
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['All time', 'November 2026'])
@@ -373,7 +383,7 @@ const seedAll = async () => {
   await cacheRow(KEY.small, SMALL)
 }
 
-const BATTERY_REGION = '10 questions about your spending'
+const BATTERY_REGION = 'Questions about your spending'
 const QUESTION_LIST = 'Each question and what it can say'
 
 const region = () => screen.getByRole('region', { name: BATTERY_REGION })
@@ -397,7 +407,7 @@ const readFrom = (item: HTMLElement): string =>
   [...item.querySelectorAll('p')].map((p) => p.textContent ?? '').find((t) => t.startsWith('Read from:')) ?? ''
 
 const mountBattery = async () => {
-  render(<Intelligence today={TODAY} computedAt={AT} />)
+  render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
   await settled()
   await screen.findByRole('list', { name: QUESTION_LIST })
 }
@@ -676,7 +686,7 @@ describe('Intelligence screen: the ten questions', () => {
     await answered('r', [false, false, true])
     // The cache is the battery's only way in, and nothing else on this screen reads it.
     vi.spyOn(db.analyticsCache, 'get').mockRejectedValue(new Error('the store is gone'))
-    render(<Intelligence today={TODAY} computedAt={AT} />)
+    render(<Intelligence today={TODAY} computedAt={AT} everyQuestion />)
     await settled()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('The questions about your spending could not be worked out (the store is gone). Nothing was changed.')

@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import Nav, { SectionTabs, ThemePicker } from './ui/Nav'
 import { ThemeProvider } from './ui/theme'
 import { ROUTES, useRoute } from './ui/routes'
@@ -5,6 +6,8 @@ import { ROUTES, useRoute } from './ui/routes'
 function Screen() {
   const { path } = useRoute()
   const route = ROUTES.find(r => r.path === path) ?? ROUTES[0]
+  // The page is one document, so without this a screen would open wherever the last one had been scrolled to.
+  useLayoutEffect(() => { document.documentElement.scrollTop = 0 }, [path])
   return (
     <main id="main" className="screen" tabIndex={-1}>
       <SectionTabs />

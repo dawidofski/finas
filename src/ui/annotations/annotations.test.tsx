@@ -3,7 +3,6 @@ import { resolve as resolvePath } from 'node:path'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import MoodRow from './MoodRow'
 import ReasonChips from './ReasonChips'
 import WorthwhileButtons from './WorthwhileButtons'
 import { visibleOptions } from './vocabulary'
@@ -29,123 +28,12 @@ function Harness<T>({ Control, initial, spy }: {
 
 const pressed = (el: HTMLElement) => el.getAttribute('aria-pressed')
 
-describe('MoodRow', () => {
-  it('renders the seeded moods as a one-tap row with their emoji', async () => {
-    const onChange = vi.fn()
-    render(<MoodRow value={null} onChange={onChange} />)
-    const group = await screen.findByRole('group', { name: /How did it feel/ })
-    const buttons = await within(group).findAllByRole('button')
-    expect(buttons).toHaveLength(12)
-    const seeded = await db.moods.orderBy('order').toArray()
-    expect(buttons.map((b) => b.textContent)).toEqual(seeded.map((m) => `${m.emoji}${m.label}`))
-    // One tap, no confirmation step: the choice is reported straight away.
-    fireEvent.click(within(group).getByRole('button', { name: /Stressed/ }))
-    expect(onChange).toHaveBeenCalledTimes(1)
-    expect(onChange).toHaveBeenCalledWith('mood.stressed')
-    expect(buttons.every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true)
-  })
-
-  it('offers Other, whose valence is null, like any other mood', async () => {
-    const onChange = vi.fn()
-    render(<MoodRow value={null} onChange={onChange} />)
-    expect((await db.moods.get('mood.other'))?.valence).toBeNull()
-    fireEvent.click(await screen.findByRole('button', { name: /Other/ }))
-    expect(onChange).toHaveBeenCalledWith('mood.other')
-  })
-
-  it('marks the chosen mood with a tick as well as aria-pressed, so colour is never the only signal', async () => {
-    render(<MoodRow value="mood.happy" onChange={() => {}} />)
-    const happy = await screen.findByRole('button', { name: /Happy/ })
-    expect(pressed(happy)).toBe('true')
-    expect(happy.textContent).toContain('✓')
-    expect(screen.getByRole('button', { name: /Sad/ }).textContent).not.toContain('✓')
-  })
-
-  it('hides an archived mood from the picker when the transaction does not use it', async () => {
-    await db.moods.update('mood.bored', { archived: true })
-    render(<MoodRow value="mood.happy" onChange={() => {}} />)
-    await screen.findByRole('button', { name: /Happy/ })
-    expect(screen.queryByRole('button', { name: /Bored/ })).toBeNull()
-    // 11 live moods plus "Clear mood" (the transaction has one set): Bored is the one missing.
-    expect(screen.getAllByRole('button')).toHaveLength(11 + 1)
-  })
-
-  it('still renders an archived mood, by label, on a transaction that uses it', async () => {
-    await db.moods.update('mood.bored', { archived: true })
-    render(<MoodRow value="mood.bored" onChange={() => {}} />)
-    const bored = await screen.findByRole('button', { name: /Bored/ })
-    expect(bored.textContent).toContain('🥱')
-    expect(bored.textContent).toContain('Bored')
-    expect(pressed(bored)).toBe('true')
-    // It is shown, not offered: with the transaction on a different mood it is gone again.
-    expect(visibleOptions([{ id: 'a', archived: true }, { id: 'b', archived: false }], 'b').map((o) => o.id)).toEqual(['b'])
-    expect(visibleOptions([{ id: 'a', archived: true }, { id: 'b', archived: false }], 'a').map((o) => o.id)).toEqual(['a', 'b'])
-  })
-
-  it('shows an id the vocabulary no longer holds as a clearable placeholder, never as the raw id', async () => {
-    const onChange = vi.fn()
-    render(<MoodRow value="mood.gone-for-good" onChange={onChange} />)
-    const placeholder = await screen.findByRole('button', { name: /Earlier mood/ })
-    expect(document.body.textContent).not.toContain('mood.gone-for-good')
-    fireEvent.click(placeholder)
-    expect(onChange).toHaveBeenCalledWith(null)
-  })
-
-  it('clears a mood back to none, by tapping it again or with Clear mood', async () => {
-    const seen: (string | null)[] = []
-    render(<Harness Control={MoodRow} initial={'mood.happy' as string | null} spy={(v) => seen.push(v)} />)
-    const happy = await screen.findByRole('button', { name: /Happy/ })
-    fireEvent.click(happy)
-    expect(seen).toEqual([null])
-    expect(pressed(screen.getByRole('button', { name: /Happy/ }))).toBe('false')
-    expect(screen.queryByRole('button', { name: 'Clear mood' })).toBeNull() // nothing to clear
-
-    fireEvent.click(screen.getByRole('button', { name: /Sad/ }))
-    expect(seen).toEqual([null, 'mood.sad'])
-    fireEvent.click(screen.getByRole('button', { name: 'Clear mood' }))
-    expect(seen).toEqual([null, 'mood.sad', null])
-  })
-
-  it('says it is optional', async () => {
-    render(<MoodRow value={null} onChange={() => {}} />)
-    expect(await screen.findByRole('group', { name: /Optional/ })).toBeTruthy()
-  })
-})
 
 describe('a failed vocabulary read', () => {
   const failingRead = (table: 'moods' | 'purchaseReasons') =>
     vi.spyOn(db[table], 'orderBy').mockReturnValue({ toArray: () => Promise.reject(new Error('read failed')) } as never)
 
-  it('leaves a set mood alone: says so, offers nothing that could clear it', async () => {
-    failingRead('moods')
-    const onChange = vi.fn()
-    render(<MoodRow value="mood.happy" onChange={onChange} />)
-    expect(await screen.findByRole('note')).toHaveTextContent('could not be loaded')
-    expect(screen.queryAllByRole('button')).toHaveLength(0)
-    expect(document.body.textContent).not.toContain('Earlier mood')
-    expect(onChange).not.toHaveBeenCalled()
-    const marker = screen.getByText('Mood recorded')
-    expect(marker.tagName).toBe('SPAN') // not a button
-    expect(marker.textContent).toContain('✓')
-    fireEvent.click(marker)
-    expect(onChange).not.toHaveBeenCalled()
-  })
-
-  it('shows no marker when nothing is set', async () => {
-    failingRead('moods')
-    render(<MoodRow value={null} onChange={() => {}} />)
-    await screen.findByRole('note')
-    expect(screen.queryByText('Mood recorded')).toBeNull()
-  })
-
-  it('offers no Clear, but shows the marker, while the vocabulary is still loading', () => {
-    vi.spyOn(db.moods, 'orderBy').mockReturnValue({ toArray: () => new Promise(() => {}) } as never)
-    render(<MoodRow value="mood.happy" onChange={() => {}} />)
-    expect(screen.getByText('Mood recorded')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Clear mood' })).toBeNull()
-  })
-
-  it('does the same for a set reason', async () => {
+  it('leaves a set reason alone: says so, offers nothing that could clear it', async () => {
     failingRead('purchaseReasons')
     const onChange = vi.fn()
     render(<ReasonChips value="reason.planned" onChange={onChange} />)
@@ -235,11 +123,10 @@ describe('WorthwhileButtons', () => {
 
 describe('keyboard', () => {
   it('keeps every control reachable: native buttons, in the tab order, focusable, never disabled by default', async () => {
-    render(<><MoodRow value={null} onChange={() => {}} /><ReasonChips value={null} onChange={() => {}} /><WorthwhileButtons value={null} onChange={() => {}} /></>)
-    await screen.findByRole('button', { name: /Happy/ })
+    render(<><ReasonChips value={null} onChange={() => {}} /><WorthwhileButtons value={null} onChange={() => {}} /></>)
     await screen.findByRole('button', { name: 'Impulse' })
     const all = screen.getAllByRole('button')
-    expect(all).toHaveLength(12 + 8 + 3)
+    expect(all).toHaveLength(8 + 3)
     for (const b of all) {
       expect(b.tagName).toBe('BUTTON') // Enter and Space activate a native button
       expect(b.getAttribute('type')).toBe('button') // never submits the editor form
@@ -257,7 +144,7 @@ describe('keyboard', () => {
   })
 
   it('disables every tap while a save is running', async () => {
-    render(<MoodRow value={null} onChange={() => {}} disabled />)
+    render(<ReasonChips value={null} onChange={() => {}} disabled />)
     const buttons = await screen.findAllByRole('button')
     expect(buttons.every((b) => (b as HTMLButtonElement).disabled)).toBe(true)
   })
@@ -358,7 +245,7 @@ describe('the transaction editor', () => {
 
 describe('source rules', () => {
   it('writes nothing to the database from the controls: they only read their vocabulary', () => {
-    for (const f of ['MoodRow.tsx', 'ReasonChips.tsx', 'WorthwhileButtons.tsx', 'vocabulary.tsx']) {
+    for (const f of ['ReasonChips.tsx', 'WorthwhileButtons.tsx', 'vocabulary.tsx']) {
       const src = readFileSync(resolvePath(__dirname, f), 'utf8')
       expect(src).not.toMatch(/writeAnnotation|\.(put|add|update|bulkAdd|bulkPut|delete)\(/)
     }

@@ -88,6 +88,12 @@ export function formatEur(cents: number): string {
     .replace(/\u2212/g, '-')
 }
 
+/** Whole euros, for a glance: 4.250 cents is "42 €". Rounded towards zero, so it never shows more than there is. */
+export function wholeEur(cents: number): string {
+  assertCents(cents)
+  return formatEur(Math.trunc(cents / 100) * 100).replace(',00 €', '\u00a0€')
+}
+
 export function sumCents(values: number[]): number {
   let total = 0
   for (const v of values) {

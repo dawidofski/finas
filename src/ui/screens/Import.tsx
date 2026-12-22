@@ -9,6 +9,7 @@ import { REVIEW_REASON_TEXT } from '../../import/dedup'
 import { buildPreview, type ImportPreview } from '../../import/pipeline'
 import { importTrading212, type ImportOutcome } from '../../investments/store'
 import { MAX_FILE_BYTES, TOO_LARGE_MESSAGE } from '../../import/xlsx'
+import { takeSharedFile } from '../../import/shared'
 import { resumeReload, suspendReload } from '../../reloadHold'
 
 type Edits = ReadonlyMap<number, Partial<AnnotationRow>>
@@ -114,6 +115,11 @@ export default function Import(): ReactNode {
 
   // Keyboard and screen-reader users land on the result of the action they just took.
   useEffect(() => { if (stage.kind === 'preview' || stage.kind === 'done') headingRef.current?.focus() }, [stage.kind])
+
+  // A file shared from the bank's app goes straight to its preview; nothing is saved until the owner confirms, as always.
+  const start = useRef<(file: File) => void>(() => {})
+  start.current = (file) => { void onFile(file) }
+  useEffect(() => { void takeSharedFile().then((file) => { if (file) start.current(file) }) }, [])
 
   function reset() {
     pickSeq.current++
@@ -237,7 +243,7 @@ export default function Import(): ReactNode {
             {stage.result.rowsDuplicate > 0 && `; ${stage.result.rowsDuplicate} you already had ${stage.result.rowsDuplicate === 1 ? 'was' : 'were'} skipped`}
             {stage.result.rowsNeedsReview > 0 && `; ${stage.result.rowsNeedsReview} ${stage.result.rowsNeedsReview === 1 ? 'was' : 'were'} left out for you to decide`}.
           </p>
-          <div className="actions"><button type="button" className="btn" onClick={reset}>Import another file</button></div>
+          <div className="actions"><a className="btn btn-primary" href="#/check">Check them, one shop at a time</a><button type="button" className="btn" onClick={reset}>Import another file</button></div>
         </div>
       )}
     </section>
@@ -281,7 +287,10 @@ function PreviewView(props: PreviewViewProps): ReactNode {
         <dd>{preview.rows.length} found: {fresh.length} new, {duplicates.length} already imported, {review.length} not imported for a reason given below, 0 unreadable</dd>
       </dl>
 
-      <div className="notice" role="note">
+      {/* Folded while all is well; open when a row does not add up or days are missing, which the owner has to see. */}
+      <details className="tip" open={!preview.balance.ok || preview.gap.kind === 'gap' || preview.gap.kind === 'detached'}>
+        <summary>What was checked</summary>
+        <div className="notice" role="note">
         <p>{preview.balance.ok
           ? 'The running balance adds up on every row.'
           : `The running balance does not add up in ${preview.balance.breaks.length} ${preview.balance.breaks.length === 1 ? 'place' : 'places'}, which means a row's balance differs from what the rows around it imply. The import is still possible.`}</p>
@@ -291,7 +300,8 @@ function PreviewView(props: PreviewViewProps): ReactNode {
           Your name was replaced with [redacted] in {preview.scrub.descriptionsScrubbed} {preview.scrub.descriptionsScrubbed === 1 ? 'description' : 'descriptions'}.
           The account number is kept only as a code that recognises this account next time{preview.last4 ? `, plus its last four digits (${preview.last4})` : ''}.
         </p>
-      </div>
+        </div>
+      </details>
 
       {preview.divergent && (
         <div className="notice notice-warn" role="alert">
@@ -315,6 +325,9 @@ function PreviewView(props: PreviewViewProps): ReactNode {
 
       <h3>New ({fresh.length})</h3>
       {fresh.length === 0 ? <p>Nothing new.</p> : (
+        // A long statement is folded: the shops are checked afterwards, one card each, so there is nothing here to scroll past.
+        <details open={fresh.length <= 10}>
+        <summary>Look through {fresh.length === 1 ? 'it' : `all ${fresh.length}`} first</summary>
         <div className="table-wrap">
           <table aria-label="New transactions">
             <thead>
@@ -368,9 +381,10 @@ function PreviewView(props: PreviewViewProps): ReactNode {
             </tbody>
           </table>
         </div>
-      )}
-      {fresh.length > shown && (
-        <p><button type="button" className="btn" onClick={props.onMore}>Show {Math.min(PAGE, fresh.length - shown)} more</button></p>
+        {fresh.length > shown && (
+          <p><button type="button" className="btn" onClick={props.onMore}>Show {Math.min(PAGE, fresh.length - shown)} more</button></p>
+        )}
+        </details>
       )}
 
       {review.length > 0 && (
@@ -406,13 +420,13 @@ function PreviewView(props: PreviewViewProps): ReactNode {
         </details>
       )}
 
-      <div className="actions">
+      {edits.size > 0 && <p role="status">{edits.size} {edits.size === 1 ? 'correction' : 'corrections'} will be saved with the import.</p>}
+      <div className="actions sticky-actions">
         <button type="button" className="btn btn-primary" disabled={blocked} onClick={props.onConfirm}>
           {saving ? 'Importing…' : `Import ${fresh.length} new ${fresh.length === 1 ? 'transaction' : 'transactions'}`}
         </button>
         <button type="button" className="btn" disabled={saving} onClick={props.onCancel}>Cancel</button>
       </div>
-      {edits.size > 0 && <p role="status">{edits.size} {edits.size === 1 ? 'correction' : 'corrections'} will be saved with the import.</p>}
     </div>
   )
 }

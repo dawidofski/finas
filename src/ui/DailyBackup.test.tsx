@@ -25,6 +25,7 @@ function target(permission: PermissionState = 'granted', onRequest: PermissionSt
 beforeEach(async () => {
   written = []; current = null
   await db.delete(); await db.open(); await seedDatabase()
+  await db.transactions.add({ id: 't1', accountId: 'acc', valueDate: '2026-11-10', amountCents: -100, balanceCents: 0, description: 'Compra EN TIENDA EJEMPLO', comment: null, ingCategory: null, ingSubcategory: null, kind: 'spend', dedupKey: 'K1', importId: 'imp', fileSeq: 1, roundupParentId: null, createdAt: 1, deletedAt: null })
   ;(window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = vi.fn(async () => target())
   vi.spyOn(handles, 'targetHandle').mockImplementation(async () => current)
   vi.spyOn(handles, 'rememberTarget').mockImplementation(async (h) => { current = h; return true })
@@ -87,7 +88,7 @@ describe('setting the daily backup up', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Choose where the daily backup goes' }))
     expect((await screen.findByRole('status')).textContent).toBe('Saving to finance-backup-latest.json. The first backup is in it now.')
     expect(written).toHaveLength(1)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose another file' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make a new file' })).toBeInTheDocument())
     expect(document.body.textContent).toMatch(/One backup a day is saved to finance-backup-latest\.json/)
     expect(document.body.textContent).toMatch(/Last saved on 19\/11\/2026/)
   })
@@ -108,6 +109,14 @@ describe('setting the daily backup up', () => {
     expect((await screen.findByRole('status')).textContent).toMatch(/The file already on your phone is left as it is/)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Choose where the daily backup goes' })).toBeInTheDocument())
     expect(current).toBeNull()
+  })
+
+  it('leaves a fuller backup file alone and sends the owner to Restore', async () => {
+    current = { ...target(), getFile: async () => ({ text: async () => JSON.stringify({ tables: { transactions: Array(818).fill({}) } }) }) }
+    settings()
+    fireEvent.click(await screen.findByRole('button', { name: 'Back up now' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/holds more than the app does right now, so it was left exactly as it is/)
+    expect(written).toEqual([])
   })
 
   it('says plainly when the browser cannot do this at all, and points at what does work', async () => {

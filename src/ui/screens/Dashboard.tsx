@@ -76,7 +76,7 @@ function Comparison({ previous, current, partial, days }: { previous: MonthPoint
  * `today` (an ISO day) and `computedAt` (epoch ms) are supplied by the route, the one place the clock is read. `month` defaults to
  * the month `today` falls in; the running app never passes it. A month is still running exactly when it is today's, as in budget/month.ts.
  */
-export default function Dashboard({ today, computedAt, month: shown }: { today: string; computedAt: number; month?: string }): ReactNode {
+export default function Dashboard({ today, computedAt, month: shown, embedded = false }: { today: string; computedAt: number; month?: string; embedded?: boolean }): ReactNode {
   const [points, setPoints] = useState<MonthPoint[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const latest = useRef(0)
@@ -95,7 +95,8 @@ export default function Dashboard({ today, computedAt, month: shown }: { today: 
     )
   }, [month, today, computedAt])
 
-  const heading = <h1>Dashboard</h1>
+  // Inside the home screen this is a part of a page that has its own title.
+  const heading = embedded ? null : <h1>Dashboard</h1>
   if (error) return <section className="dashboard">{heading}<div role="alert" className="notice notice-refusal"><p>{error}</p></div></section>
   if (!points) return <section className="dashboard">{heading}<p role="status">Loading your dashboard…</p></section>
 

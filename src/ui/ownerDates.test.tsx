@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import Transactions from './screens/Transactions'
 import Budget from './screens/Budget'
-import Mood from './screens/Mood'
 import WorthIt from './screens/WorthIt'
 import Import from './screens/Import'
 import { db } from '../db/db'
@@ -118,20 +117,13 @@ describe('every date the owner reads is dd/MM/yyyy', () => {
     expect(text).toContain('up to 16/11/2026')
   })
 
-  it('on both annotation queues: the card, its aria label, and the whole-day sentence', async () => {
+  it('on the looking-back queue: the card and its aria label', async () => {
     await db.transactions.add(tx({ valueDate: '2026-11-03' }))
-    const mood = render(<Mood />)
-    await screen.findByRole('article', { name: 'Transaction to review' })
-    fireEvent.click(screen.getByRole('button', { name: /whole day/ }))
-    let text = ownerFacing()
-    expectNoIso(text)
-    expect(text).toContain('03/11/2026')
-    mood.unmount()
 
-    await writeAnnotation('tx1', { moodId: 'mood.happy' }, 'owner')
+    await writeAnnotation('tx1', { purchaseReasonId: 'reason.essential' }, 'owner')
     render(<WorthIt today="2026-11-16" />)
     await screen.findByRole('article', { name: 'Transaction to review' })
-    text = ownerFacing()
+    const text = ownerFacing()
     expectNoIso(text)
     expect(text).toContain('03/11/2026')
   })

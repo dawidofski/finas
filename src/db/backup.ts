@@ -1,6 +1,8 @@
 import type { Table } from 'dexie'
 import { db, SCHEMA_VERSION } from './db'
 import { seedDatabase } from './seed'
+import type { CategoryRule, SettingsRow } from './schema'
+import { ruleText } from '../categories/rules'
 
 /**
  * Faithful JSON copy of every table. Values are never transformed: money stays integer cents and dates
@@ -38,6 +40,8 @@ export type RestoreReport = {
   conflictIds?: string[]
   /** Merge refusal 'conflict': "table:id" of incoming rows that cannot be written because a unique value (dedupKey, fingerprint, fileHash) is already held by a different local row. */
   blockedIds?: string[]
+  /** Merge mode: how many of the owner's rules, day moods and investment rows are added to this device's settings row. */
+  settingsAdded?: { rules: number; moods: number; investments: number }
   /** Merge mode: the local settings differ from the backup's and were kept. */
   localSettingsKept?: boolean
   /** What this dry run cannot foresee, so "no conflicts" never over-promises. */
@@ -180,6 +184,29 @@ function validate(input: unknown, mode: Mode): Refusal | { ok: true; tables: Map
   return { ok: true, tables: out }
 }
 
+/**
+ * The collections the settings row carries (rules, day moods, investment rows), merged the way every table is: what this
+ * device lacks is added, what it has is kept. Preferences, the salt and everything else on the row stay local.
+ */
+function mergeSettings(local: SettingsRow, incoming: SettingsRow): { row: SettingsRow; added: NonNullable<RestoreReport['settingsAdded']> | null } {
+  const ruleKey = (r: CategoryRule) => r.payee ?? ruleText(r.contains)
+  const heldRules = new Set((local.categoryRules ?? []).flatMap((r) => [r.id, ruleKey(r)]))
+  const rules = (incoming.categoryRules ?? []).filter((r) => !heldRules.has(r.id) && !heldRules.has(ruleKey(r)))
+  const moods = Object.entries(incoming.dayMoods ?? {}).filter(([day]) => local.dayMoods?.[day] === undefined)
+  const heldEvents = new Set((local.investments ?? []).map((e) => e.id))
+  const investments = (incoming.investments ?? []).filter((e) => !heldEvents.has(e.id))
+  if (rules.length + moods.length + investments.length === 0) return { row: local, added: null }
+  return {
+    row: {
+      ...local,
+      categoryRules: [...(local.categoryRules ?? []), ...rules],
+      dayMoods: { ...Object.fromEntries(moods), ...local.dayMoods },
+      investments: [...(local.investments ?? []), ...investments],
+    },
+    added: { rules: rules.length, moods: moods.length, investments: investments.length },
+  }
+}
+
 /** Decides what a restore would write. Reads only; shared by inspectBundle and restoreBundle so they cannot disagree. */
 async function plan(incomingTables: Map<string, Row[]>, mode: Mode): Promise<{ report: RestoreReport; writes: Map<string, Row[]> }> {
   const perTable: RestoreReport['perTable'] = {}
@@ -188,6 +215,7 @@ async function plan(incomingTables: Map<string, Row[]>, mode: Mode): Promise<{ r
   const conflictRows: string[] = []
   const blockedIds: string[] = []
   let localSettingsKept = false
+  let settingsAdded: RestoreReport['settingsAdded']
   if (mode === 'merge') {
     // Fingerprints are salted hashes: two different salts make the datasets mutually unintelligible.
     const incomingSalt = (incomingTables.get('settings')?.[0] as { privacy?: { accountSalt?: unknown } } | undefined)?.privacy?.accountSalt
@@ -229,7 +257,12 @@ async function plan(incomingTables: Map<string, Row[]>, mode: Mode): Promise<{ r
           // Local always wins (design 31.2): a difference on an existing row is reported, never applied.
           conflicts++
           conflictRows.push(`${table.name}:${String(row[pk])}`)
-          if (table.name === 'settings') localSettingsKept = true
+          if (table.name === 'settings') {
+            localSettingsKept = true
+            // The owner's collections live on this one row, so "local wins" for the whole row would drop them. Each is added to.
+            const merged = mergeSettings(local as unknown as SettingsRow, row as unknown as SettingsRow)
+            if (merged.added !== null) { settingsAdded = merged.added; toWrite.push(merged.row as unknown as Row) }
+          }
           if (table.name === 'annotations') conflictIds.push(String(row[pk]))
         }
       })
@@ -252,6 +285,7 @@ async function plan(incomingTables: Map<string, Row[]>, mode: Mode): Promise<{ r
   if (conflictRows.length > 0) report.conflictRows = conflictRows
   if (conflictIds.length > 0) report.conflictIds = conflictIds
   if (localSettingsKept) report.localSettingsKept = true
+  if (settingsAdded !== undefined) report.settingsAdded = settingsAdded
   return { report, writes }
 }
 

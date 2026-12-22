@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { clearInvestments, importTrading212, investmentEvents, type ImportOutcome } from '../../investments/store'
+import { clearInvestments, importTrading212, investmentEvents, investmentValue, setInvestmentValue, type ImportOutcome } from '../../investments/store'
 import { formatShares, summarise, type InvestmentSummary } from '../../investments/trading212'
 import { formatSpanishDate } from '../../lib/dates'
-import { formatEur } from '../../lib/money'
+import { formatEur, parseTypedAmount } from '../../lib/money'
 import { Bars } from '../charts/Bars'
 
 const readText = (file: File): Promise<string> => new Promise((resolve, reject) => {
@@ -25,7 +25,10 @@ const plain = (cents: number): string => {
  * dividends and fees, and the holdings. Costs, never values: the files hold no current prices and the app fetches none,
  * and the screen says so. Nothing here is advice about what to buy or sell.
  */
-export default function Investments(): ReactNode {
+export default function Investments({ today }: { today: string }): ReactNode {
+  const [value, setValue] = useState<{ cents: number; asOf: string } | null>(null)
+  const valueRef = useRef<HTMLInputElement>(null)
+  const valueId = useId()
   const [summary, setSummary] = useState<InvestmentSummary | null>(null)
   const [rows, setRows] = useState(0)
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null)
@@ -37,6 +40,7 @@ export default function Investments(): ReactNode {
 
   async function reload() {
     const events = await investmentEvents()
+    setValue(await investmentValue())
     setRows(events.length)
     setSummary(summarise(events))
   }
@@ -54,6 +58,15 @@ export default function Investments(): ReactNode {
       if (fileRef.current) fileRef.current.value = ''
       setBusy(false)
     }
+  }
+
+  async function saveValue() {
+    setProblem(null)
+    try {
+      await setInvestmentValue(parseTypedAmount(valueRef.current?.value ?? ''), today)
+      if (valueRef.current) valueRef.current.value = ''
+      await reload()
+    } catch { setProblem('Type the value as an amount, for example 7.500,00. Nothing was changed.') }
   }
 
   async function removeAll() {
@@ -117,6 +130,14 @@ export default function Investments(): ReactNode {
           Fees are the currency conversion fees and other fees charged in euros.
         </p>
       </details>
+
+      <form className="card" onSubmit={(e) => { e.preventDefault(); void saveValue() }}>
+        <h2>What it is worth now</h2>
+        <p>{value === null ? 'Look it up in Trading 212 and type it here, and your accounts will use it.' : `${eur(value.cents)} on ${formatSpanishDate(value.asOf)}, as you typed it.`}</p>
+        <p><label htmlFor={valueId}>Value today, in euros</label></p>
+        <input id={valueId} ref={valueRef} type="text" inputMode="decimal" />
+        <div className="actions"><button type="submit" className="btn">Save the value</button></div>
+      </form>
 
       {s.holdings.length > 0 && (
         <div className="card">

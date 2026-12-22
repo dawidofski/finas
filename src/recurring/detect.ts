@@ -27,7 +27,9 @@ export interface Detected {
   amountChanged: { fromCents: number; toCents: number } | null
 }
 
-/** Two payments are not a pattern. */
+const YEAR = { lo: 350, hi: 380 }
+
+/** Two payments are not a pattern, except a yearly bill's: see detectRecurring. */
 export const MIN_OCCURRENCES = 3
 
 const MIN_TOLERANCE_CENTS = 100
@@ -186,12 +188,19 @@ export function detectRecurring(rows: readonly { merchantId: string; valueDate: 
   }
 
   // A price change that leaves the amount tolerance starts a new cluster. Chain such clusters into one series: see seriesOf.
+  const payeeRows = new Map<string, number>()
+  for (const p of sorted) payeeRows.set(p.merchantId, (payeeRows.get(p.merchantId) ?? 0) + 1)
   const out: Detected[] = []
   for (const series of seriesOf(clusters)) {
     const payments = series.flatMap((c) => c.payments)
     const n = payments.length
     const last = payments[n - 1]
-    if (n < MIN_OCCURRENCES || !last) continue
+    const first = payments[0]
+    // A yearly bill has only two payments in any window this app reads. Two are enough when they are the ONLY two to that
+    // payee, for about the same amount, a year apart; anything looser would call two chance purchases a bill.
+    const yearly = n === 2 && series.length === 1 && first !== undefined && last !== undefined && payeeRows.get(series[0]?.merchantId ?? '') === 2
+      && daysBetween(first.date, last.date) >= YEAR.lo && daysBetween(first.date, last.date) <= YEAR.hi
+    if ((n < MIN_OCCURRENCES && !yearly) || !last) continue
     const gaps: number[] = []
     for (let i = 1; i < n; i++) gaps.push(daysBetween((payments[i - 1] as Payment).date, (payments[i] as Payment).date))
     const medianGap = medianOf(gaps) ?? 0

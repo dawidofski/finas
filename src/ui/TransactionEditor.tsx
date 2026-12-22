@@ -4,6 +4,7 @@ import type { ResolvedTransaction } from '../db/annotations'
 import { addDays, formatSpanishDate } from '../lib/dates'
 import type { RefundContext } from '../import/refunds'
 import type { RoundupContext } from '../import/pairing'
+import { isShop, payeeLabel, rowName } from '../lib/payee'
 import { centsToTypedString, formatEur, parseTypedAmount } from '../lib/money'
 // The threshold is imported, never retyped: the sentence beside a control is part of the behaviour (§45), so a
 // hard-coded "twice" here would quietly lie to the owner if the rule changed, with the suite still green.
@@ -101,7 +102,12 @@ interface Props {
   categoryIsOwners: boolean
   busy: boolean
   error: string | null
-  onSave: (patch: Partial<AnnotationRow>) => void
+  /** `wholePayee`: the owner wants the new category for every payment to the same payee, past and future. */
+  onSave: (patch: Partial<AnnotationRow>, wholePayee: boolean) => void
+  /** The categories the owner uses most, offered as one-tap choices above the full list. */
+  usual?: readonly CategoryRow[]
+  /** How many other payments went to the same payee; 0 (or omitted) means there is nothing more to offer. */
+  samePayee?: number
   onDelete: () => void
   onRestore: () => void
   onClose: () => void
@@ -134,11 +140,15 @@ export default function TransactionEditor(props: Props): ReactNode {
   const [spendChoice, setSpendChoice] = useState('')
   const [parentChoice, setParentChoice] = useState('')
   const [merchantName, setMerchantName] = useState('')
+  const [moreOpen, setMoreOpen] = useState(false)
+  // On for a shop; off where the same words can name different people (a transfer, a Bizum), which the owner has to say.
+  const [wholePayee, setWholePayee] = useState(() => isShop(props.bank.description))
+  const offersPayee = (props.samePayee ?? 0) > 0 && form.categoryId !== '' && form.categoryId !== (shown.categoryId ?? '')
   const panelRef = useRef<HTMLDivElement>(null)
   const id = useId()
   const set = <K extends keyof EditorForm>(key: K, value: EditorForm[K]) => setForm((f) => ({ ...f, [key]: value }))
 
-  useEffect(() => { panelRef.current?.querySelector<HTMLElement>('input, button')?.focus() }, [])
+  useEffect(() => { panelRef.current?.querySelector<HTMLElement>('select, input, button')?.focus() }, [])
 
   // A naming is written by the screen, which then reloads and hands this open editor a new `shown`. The merchant control
   // has to follow that, or the form would still hold the merchant the editor opened with and the next Save would send it
@@ -162,10 +172,10 @@ export default function TransactionEditor(props: Props): ReactNode {
 
   function submit() {
     const result = buildPatch(bank, shown, form)
-    if (!result.ok) { setProblem(result.error); return }
+    if (!result.ok) { setProblem(result.error); setMoreOpen(true); return }
     setProblem(null)
     if (Object.keys(result.patch).length === 0) { props.onClose(); return }
-    props.onSave(result.patch)
+    props.onSave(result.patch, offersPayee && wholePayee)
   }
 
   // Whitespace is not a name, so with nothing typed (or a save in flight) this does nothing and says so with
@@ -188,9 +198,9 @@ export default function TransactionEditor(props: Props): ReactNode {
     <div className="tx-backdrop">
       <div ref={panelRef} className="tx-editor" role="dialog" aria-modal="true" aria-labelledby={field('title')} onKeyDown={onKeyDown}>
         <h2 id={field('title')}>{deleted ? 'Deleted transaction' : 'Edit transaction'}</h2>
-        <p>
-          {props.accountLabel}. The bank recorded {formatSpanishDate(bank.valueDate)}, {formatEur(bank.amountCents)}, {bank.description}.
-          {' '}Your changes are kept beside it, and the bank's version is never overwritten.
+        <p className="tx-summary row-between">
+          <span><strong>{rowName(shown.description)}</strong><span className="tx-meta">{formatSpanishDate(shown.valueDate)}</span></span>
+          <strong>{formatEur(shown.amountCents).replace(/ €/g, '\u00a0€')}</strong>
         </p>
         {deleted && (
           <p role="note">This transaction is deleted, so it is left out of the list. Restore it to bring it back exactly as the bank recorded it.</p>
@@ -199,24 +209,13 @@ export default function TransactionEditor(props: Props): ReactNode {
 
         {!deleted && (
           <form onSubmit={(e) => { e.preventDefault(); submit() }}>
-            <label htmlFor={field('date')}>Date</label>
-            <input id={field('date')} type="date" value={form.date} onChange={(e) => set('date', e.target.value)} />
-
-            <label htmlFor={field('description')}>Description</label>
-            <input id={field('description')} type="text" value={form.description} onChange={(e) => set('description', e.target.value)} />
-
-            <label htmlFor={field('merchant')}>Merchant</label>
-            <select id={field('merchant')} value={form.merchantId} onChange={(e) => set('merchantId', e.target.value)}>
-              <option value="">None</option>
-              {merchants.map((m) => <option key={m.id} value={m.id}>{m.canonicalName}</option>)}
-            </select>
-            {props.onNameMerchant && <small>Not in the list? Type its name under &ldquo;Name this merchant&rdquo;, a little further down, and it is added here.</small>}
-
-            <label htmlFor={field('amount')}>Amount in euros</label>
-            <input id={field('amount')} type="text" inputMode="decimal" value={form.amount} onChange={(e) => set('amount', e.target.value)}
-                   aria-describedby={field('amount-hint')} />
-            <small id={field('amount-hint')}>Use a minus sign for money going out, for example -12,50 or -1.850,00.</small>
-
+            {(props.usual ?? []).length > 0 && (
+              <div className="chip-row" role="group" aria-label="Categories you use most">
+                {(props.usual ?? []).map((c) => (
+                  <button key={c.id} type="button" className="choice chip" aria-pressed={form.categoryId === c.id} disabled={busy} onClick={() => set('categoryId', c.id)}>{c.name}</button>
+                ))}
+              </div>
+            )}
             <label htmlFor={field('category')}>Category</label>
             {/* One control, writing categoryId only. There is deliberately no second "subcategory" field: parents group and
                 never classify (§21.2) and categoryId already holds the leaf, so AnnotationRow.subcategoryId is vestigial.
@@ -236,6 +235,46 @@ export default function TransactionEditor(props: Props): ReactNode {
               <small>This category is what the app worked out from ING's own category. Choose one to make it yours.</small>
             )}
 
+            {offersPayee && (
+              <label className="mode">
+                <input type="checkbox" checked={wholePayee} disabled={busy} onChange={(e) => setWholePayee(e.target.checked)} />
+                <span>Do this for {props.samePayee === 1 ? 'the other payment' : `all ${props.samePayee} other payments`} to {payeeLabel(bank.description)}, and for new ones</span>
+              </label>
+            )}
+
+            <ReasonChips value={form.purchaseReasonId} onChange={(v) => set('purchaseReasonId', v)} disabled={busy} />
+            <WorthwhileButtons value={form.worthwhile} onChange={(v) => set('worthwhile', v)} disabled={busy} />
+
+            <div className="actions tx-save">
+              <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+              <button type="button" className="btn" disabled={busy} onClick={props.onClose}>Cancel</button>
+              <button type="button" className="btn" disabled={busy} onClick={props.onDelete}>Delete</button>
+            </div>
+
+            <details className="tx-more" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+              <summary>More: date, amount, kind, merchant, note</summary>
+        <p>
+          {props.accountLabel}. The bank recorded {formatSpanishDate(bank.valueDate)}, {formatEur(bank.amountCents)}, {bank.description}.
+          {' '}Your changes are kept beside it, and the bank's version is never overwritten.
+        </p>
+            <label htmlFor={field('date')}>Date</label>
+            <input id={field('date')} type="date" value={form.date} onChange={(e) => set('date', e.target.value)} />
+
+            <label htmlFor={field('description')}>Description</label>
+            <input id={field('description')} type="text" value={form.description} onChange={(e) => set('description', e.target.value)} />
+
+            <label htmlFor={field('merchant')}>Merchant</label>
+            <select id={field('merchant')} value={form.merchantId} onChange={(e) => set('merchantId', e.target.value)}>
+              <option value="">None</option>
+              {merchants.map((m) => <option key={m.id} value={m.id}>{m.canonicalName}</option>)}
+            </select>
+            {props.onNameMerchant && <small>Not in the list? Type its name under &ldquo;Name this merchant&rdquo;, a little further down, and it is added here.</small>}
+
+            <label htmlFor={field('amount')}>Amount in euros</label>
+            <input id={field('amount')} type="text" inputMode="decimal" value={form.amount} onChange={(e) => set('amount', e.target.value)}
+                   aria-describedby={field('amount-hint')} />
+            <small id={field('amount-hint')}>Use a minus sign for money going out, for example -12,50 or -1.850,00.</small>
+
             <label htmlFor={field('kind')}>Kind</label>
             <select id={field('kind')} value={form.kind} onChange={(e) => set('kind', e.target.value as TransactionKind)}>
               {(Object.keys(KIND_LABEL) as TransactionKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
@@ -243,20 +282,13 @@ export default function TransactionEditor(props: Props): ReactNode {
             <small>The kind decides which figure this transaction counts in: spending, income, savings, or none of them.
               Changing it changes your budget, in the month the bank dated it. The amount, the sign and that month stay the bank's.</small>
 
-            <ReasonChips value={form.purchaseReasonId} onChange={(v) => set('purchaseReasonId', v)} disabled={busy} />
-            <WorthwhileButtons value={form.worthwhile} onChange={(v) => set('worthwhile', v)} disabled={busy} />
-
             <details open={noteOpen} onToggle={(e) => setNoteOpen(e.currentTarget.open)}>
               <summary>Add a note</summary>
               <label htmlFor={field('note')}>Note</label>
               <input id={field('note')} type="text" value={form.note} onChange={(e) => set('note', e.target.value)} />
             </details>
 
-            <div className="actions">
-              <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-              <button type="button" className="btn" disabled={busy} onClick={props.onClose}>Cancel</button>
-              <button type="button" className="btn" disabled={busy} onClick={props.onDelete}>Delete</button>
-            </div>
+            </details>
           </form>
         )}
 

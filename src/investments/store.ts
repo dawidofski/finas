@@ -40,8 +40,19 @@ export async function importTrading212(text: string): Promise<ImportOutcome> {
   })
 }
 
+/** What the owner last said the holdings are worth, or null. */
+export async function investmentValue(): Promise<{ cents: number; asOf: string } | null> {
+  return (await getSettings()).investmentValue ?? null
+}
+
+export async function setInvestmentValue(cents: number, asOf: string): Promise<void> {
+  if (!Number.isSafeInteger(cents) || cents < 0) throw new Error('Type the value as an amount, for example 7.500,00.')
+  await getSettings()
+  await db.settings.update('singleton', { investmentValue: { cents, asOf } })
+}
+
 /** Removes every stored investment row. The bank transactions are not touched. */
 export async function clearInvestments(): Promise<void> {
   await getSettings()
-  await db.settings.update('singleton', { investments: [] })
+  await db.settings.update('singleton', { investments: [], investmentValue: undefined })
 }

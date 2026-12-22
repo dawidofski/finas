@@ -3,8 +3,10 @@ import { epochMsToIso } from '../lib/dates'
 import { AccountsCard } from './AccountsCard'
 import { DailyBackupCard } from './DailyBackup'
 import Budget from './screens/Budget'
+import Check from './screens/Check'
 import Categories from './screens/Categories'
-import Dashboard from './screens/Dashboard'
+import Home from './screens/Home'
+import Review from './screens/Review'
 import Reports from './screens/Reports'
 import Score from './screens/Score'
 import Learning from './screens/Learning'
@@ -13,7 +15,6 @@ import Goals from './screens/Goals'
 import Import from './screens/Import'
 import Intelligence from './screens/Intelligence'
 import Investments from './screens/Investments'
-import DayMood from './DayMood'
 import WorthIt from './screens/WorthIt'
 import Coach from './screens/Coach'
 import Settings from './screens/Settings'
@@ -54,7 +55,7 @@ function DashboardRoute() {
   const now = Date.now()
   const today = epochMsToIso(now)
   // The purchases waiting for a second look sit under the month's figures, so there is no separate screen to remember.
-  return <><AccountsCard /><DailyBackupCard today={today} at={now} /><Dashboard today={today} computedAt={now} /><DayMood today={today} /><WorthIt today={today} embedded /></>
+  return <><Home today={today} computedAt={now} /><DailyBackupCard today={today} at={now} /><AccountsCard today={today} /><WorthIt today={today} embedded /></>
 }
 
 /** Same reading of the clock as the dashboard: the day and the instant together, handed down so no screen reads it. */
@@ -103,6 +104,18 @@ function GoalsRoute() {
   return <Goals today={epochMsToIso(now)} computedAt={now} />
 }
 
+function InvestmentsRoute() {
+  return <Investments today={epochMsToIso(Date.now())} />
+}
+
+function ReviewRoute() {
+  return <Review today={epochMsToIso(Date.now())} />
+}
+
+function CheckRoute() {
+  return <Check today={epochMsToIso(Date.now())} />
+}
+
 function WorthItRoute() {
   return <WorthIt today={epochMsToIso(Date.now())} />
 }
@@ -115,17 +128,19 @@ const screen = (path: string, title: string, primary = false): RouteDef =>
  * order here is the order of its tabs.
  */
 export const ROUTES: ReadonlyArray<RouteDef> = [
-  { path: '/', title: 'Dashboard', element: <DashboardRoute />, primary: true, group: 'home' },
+  { path: '/', title: 'Home', element: <DashboardRoute />, primary: true, group: 'home' },
   { path: '/worth-it', title: 'Worth it?', element: <WorthItRoute />, primary: false, group: 'home' },
   { path: '/transactions', title: 'Transactions', element: <Transactions />, primary: true, group: 'transactions', tab: 'All' },
+  { path: '/check', title: 'To check', element: <CheckRoute />, primary: false, group: 'transactions', tab: 'To check' },
   { path: '/recurring', title: 'Recurring', element: <RecurringRoute />, primary: false, group: 'transactions', tab: 'Recurring' },
   { path: '/budget', title: 'Budget', element: <BudgetRoute />, primary: true, group: 'budget', tab: 'Spending plan' },
   { path: '/goals', title: 'Goals', element: <GoalsRoute />, primary: false, group: 'budget', tab: 'Savings goals' },
-  { path: '/investments', title: 'Investments', element: <Investments />, primary: false, group: 'budget', tab: 'Investments' },
-  { path: '/intelligence', title: 'Intelligence', element: <IntelligenceRoute />, primary: true, group: 'insights', tab: 'Patterns' },
-  { path: '/score', title: 'Money Score', element: <ScoreRoute />, primary: false, group: 'insights', tab: 'Score' },
-  { path: '/learning', title: 'Learning', element: <LearningRoute />, primary: false, group: 'insights', tab: 'Advice' },
+  { path: '/investments', title: 'Investments', element: <InvestmentsRoute />, primary: false, group: 'budget', tab: 'Investments' },
+  { path: '/review', title: 'Review', element: <ReviewRoute />, primary: true, group: 'insights', tab: 'This week' },
   { path: '/reports', title: 'Reports', element: <ReportsRoute />, primary: false, group: 'insights', tab: 'Month report' },
+  { path: '/learning', title: 'Learning', element: <LearningRoute />, primary: false, group: 'insights' },
+  { path: '/score', title: 'Money Score', element: <ScoreRoute />, primary: false, group: 'insights' },
+  { path: '/intelligence', title: 'Intelligence', element: <IntelligenceRoute />, primary: false, group: 'insights' },
   { path: '/settings', title: 'Settings', element: <Settings />, primary: true, group: 'settings', tab: 'General' },
   { path: '/import', title: 'Import', element: <Import />, primary: false, group: 'settings', tab: 'Import a statement' },
   { path: '/categories', title: 'Categories', element: <Categories />, primary: false, group: 'settings', tab: 'Categories' },

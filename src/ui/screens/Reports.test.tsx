@@ -69,7 +69,7 @@ const bars = (el: HTMLElement) => [...el.querySelectorAll('g[data-label]')].map(
 
 const PANELS = [
   'Month by month', 'Where the money went', 'Essential and discretionary', 'Unusual spending', 'Small purchases',
-  'The days after payday', 'Purchases by mood', 'Purchases by reason you gave', 'Looking back: worth it or not',
+  'The days after payday', 'Purchases by reason you gave', 'Looking back: worth it or not',
 ]
 
 /**
@@ -112,7 +112,6 @@ describe('Reports screen', () => {
     // Readings that stand without the chart, with Spanish dates and the bank's money.
     expect(within(panel('Unusual spending')).getByText(`09/11/2026, Movimiento big (${GROCERY_NAME}): ${formatEur(30000)}, where the usual amount for the category is ${formatEur(2000)}`)).toBeInTheDocument()
     expect(within(panel('Small purchases')).getByText(new RegExp(`there were 3 purchases under ${formatEur(1000).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, adding up to ${formatEur(900).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))).toBeInTheDocument()
-    expect(within(panel('Purchases by mood')).getByText('Mood recorded on 3 of 11 purchases in November 2026.')).toBeInTheDocument()
     expect(within(panel('Purchases by reason you gave')).getByText('Reason recorded on 1 of 11 purchases in November 2026.')).toBeInTheDocument()
     expect(within(panel('Looking back: worth it or not')).getByText('Looked back at on 2 of 11 purchases in November 2026.')).toBeInTheDocument()
     expect(text()).not.toMatch(/2026-1[01]-\d\d/)
@@ -156,11 +155,9 @@ describe('Reports screen', () => {
     expect(within(panel('Unusual spending')).getByText(/It begins once a category has 8 purchases/)).toBeInTheDocument()
     expect(within(panel('Small purchases')).getByText(/There were no purchases under/)).toBeInTheDocument()
     expect(within(panel('Small purchases')).queryByText(/middle amount/)).toBeNull()
-    expect(within(panel('Purchases by mood')).getByText(/No purchase in November 2026 has a mood recorded yet/)).toBeInTheDocument()
-    expect(within(panel('Purchases by mood')).getByRole('link', { name: 'Note today\'s mood' })).toHaveAttribute('href', '#/')
     expect(within(panel('Looking back: worth it or not')).getByRole('link', { name: 'Answer for a purchase' })).toHaveAttribute('href', '#/worth-it')
     // Only the charts that can be drawn are drawn: with nothing to draw there is no empty chart.
-    for (const name of ['Month by month', 'Small purchases', 'Purchases by mood', 'Purchases by reason you gave', 'Looking back: worth it or not']) {
+    for (const name of ['Month by month', 'Small purchases', 'Purchases by reason you gave', 'Looking back: worth it or not']) {
       expect(panel(name).querySelector('svg'), name).toBeNull()
     }
   })
@@ -392,15 +389,15 @@ describe('Reports screen', () => {
     await tx('pay', '2026-11-01', 200000)
     await tx('a', '2026-11-03', -10000, GROCERIES)
     await tx('b', '2026-11-04', -5000, GROCERIES)
-    const rows: AnnotatedRow[] = [{ key: 'mood.happy', label: 'Happy', transactions: 2, totalCents: 15000, answeredOf: 2, spendsInScope: null }]
+    const rows: AnnotatedRow[] = [{ key: 'reason.planned', label: 'Planned', transactions: 2, totalCents: 15000, answeredOf: 2, spendsInScope: null }]
     // The cache row stands in for a read whose base is not known (all history reads only annotated rows).
     await db.analyticsCache.put({
-      key: 'moodBreakdown:2026-11', engineVersion: ENGINE_VERSION, inputsHash: await inputsHash(), computedAt: AT,
+      key: 'reasonBreakdown:2026-11', engineVersion: ENGINE_VERSION, inputsHash: await inputsHash(), computedAt: AT,
       payload: { shape: 1, value: rows },
     })
     await mount()
-    const p = panel('Purchases by mood')
-    expect(within(p).getByText('Mood recorded on 2 purchases in November 2026.')).toBeInTheDocument()
+    const p = panel('Purchases by reason you gave')
+    expect(within(p).getByText('Reason recorded on 2 purchases in November 2026.')).toBeInTheDocument()
     expect(p.textContent).not.toMatch(/ of (\?|null|undefined)|of \d+ purchases/)
   })
 
@@ -469,10 +466,6 @@ describe('Reports screen', () => {
     expect(links.length).toBeGreaterThan(0)
     for (const a of links) expect(a.getAttribute('href')).toMatch(/^#\/[a-z-]*/)
 
-    const mood = screen.getByRole('link', { name: 'Note today\'s mood' })
-    mood.focus()
-    fireEvent.click(mood)
-    expect(document.activeElement).toBe(mood)
     expect(screen.getByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument()
   })
 })

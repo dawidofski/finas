@@ -121,6 +121,12 @@ export function formatMonthTitle(month: string): string {
   return `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`
 }
 
+/** 'YYYY-MM-DD' as "1 January", for display where the year is plain from the context. */
+export function formatDayMonth(iso: string): string {
+  isoToMs(iso)
+  return `${Number(iso.slice(8, 10))} ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]}`
+}
+
 /**
  * ISO weekday of 'YYYY-MM-DD': 1 = Monday ... 7 = Sunday. Pure arithmetic on the UTC day count (1970-01-01 was a
  * Thursday), so no Date accessor and no timezone is involved. This is computation, not display.

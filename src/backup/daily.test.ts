@@ -42,6 +42,7 @@ const tx = (): TransactionRow => ({
 beforeEach(async () => {
   n = 0
   await db.delete(); await db.open(); await seedDatabase()
+  await db.transactions.add(tx())   // an app with nothing in it never writes: see the last block
   withPicker(async () => target().handle)
 })
 afterEach(() => {
@@ -69,7 +70,6 @@ describe('whether this browser can do it at all', () => {
 
 describe('one backup a day, over the same file', () => {
   it('writes the whole backup over the file, exactly what the plain download holds', async () => {
-    await db.transactions.add(tx())
     const t = target()
     picked(t.handle)
     // Taken before the run: the export stamps the moment it was made, and the run marks the day in the settings row.
@@ -150,6 +150,46 @@ describe('when the write does not work', () => {
     spy.mockResolvedValue(working.handle)
     expect(await runDailyBackup(DAY, AT)).toBe('written')
     expect(working.written).toHaveLength(1)
+  })
+})
+
+describe('never in place of a fuller backup', () => {
+  const holding = (transactions: number, annotations: number) => JSON.stringify({ format: 'finance-export', tables: { transactions: Array(transactions).fill({}), annotations: Array(annotations).fill({}) } })
+  const over = (contents: string) => { const t = target(); t.handle.getFile = async () => ({ text: async () => contents }); picked(t.handle); return t }
+
+  it('writes nothing, and opens no file picker, while the app is empty', async () => {
+    const t = over(holding(818, 20))
+    await db.transactions.clear()
+    const save = vi.fn(); withPicker(save)
+    expect(await runDailyBackup(DAY, AT, { ask: true, againToday: true })).toBe('nothing-to-save')
+    // The browser's save picker empties an existing file when it is chosen, so it must not even open.
+    expect(await chooseFile()).toEqual({ ok: false, reason: 'nothing-to-save' })
+    expect(save).not.toHaveBeenCalled()
+    expect(t.written).toEqual([])
+  })
+
+  it.each([[2, 0, 'more transactions'], [1, 1, 'more corrections']])('leaves a file with %i transactions and %i corrections alone: %s than the app', async (rows, corrections) => {
+    const t = over(holding(rows, corrections))
+    expect(await runDailyBackup(DAY, AT, { ask: true, againToday: true })).toBe('file-has-more')
+    expect(t.written).toEqual([])
+    expect((await getSettings()).backup.lastBackupAt).toBeNull()
+    expect(await runDailyBackup(DAY, AT, { ask: true, replaceFuller: true })).toBe('written')
+  })
+
+  it.each([['', 'a new, empty file'], [holding(1, 0), 'yesterday\u2019s backup'], ['not json', 'something else the owner chose']])('writes over %j', async (contents) => {
+    const t = over(contents)
+    expect(await runDailyBackup(DAY, AT)).toBe('written')
+    expect(t.written).toHaveLength(1)
+  })
+
+  it('opens an existing backup through the open picker, never the save picker', async () => {
+    const save = vi.fn(); withPicker(save)
+    const chosen = target()
+    ;(window as unknown as { showOpenFilePicker?: unknown }).showOpenFilePicker = vi.fn(async () => [chosen.handle])
+    vi.spyOn(handles, 'rememberTarget').mockResolvedValue(true)
+    expect(await chooseFile({ existing: true })).toEqual({ ok: true, name: SUGGESTED_NAME })
+    expect(save).not.toHaveBeenCalled()
+    delete (window as unknown as { showOpenFilePicker?: unknown }).showOpenFilePicker
   })
 })
 

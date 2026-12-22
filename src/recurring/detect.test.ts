@@ -43,6 +43,14 @@ describe('detectRecurring', () => {
     expect(one(series('m', 30, 3, 1299)).amountCents).toBe(1299)
   })
 
+  it('finds a yearly bill from two payments a year apart, and only when they are all there is to that payee', () => {
+    const bill = [row('ins', '2025-03-01', -24000), row('ins', '2026-03-02', -24500)]
+    expect(detectRecurring(bill)).toMatchObject([{ frequency: 'annual', occurrences: 2, expectedNextDate: '2027-03-03' }])
+    expect(detectRecurring([...bill, row('ins', '2025-08-08', -1200)])).toEqual([])
+    expect(detectRecurring([row('ins', '2025-03-01', -24000), row('ins', '2026-03-02', -9000)])).toEqual([])
+    expect(detectRecurring([row('ins', '2025-03-01', -24000), row('ins', '2025-12-01', -24000)])).toEqual([])
+  })
+
   it('does not report a merchant paid only twice', () => {
     expect(MIN_OCCURRENCES).toBe(3)
     expect(detectRecurring(series('m', 30, 2))).toEqual([])

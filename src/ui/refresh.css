@@ -168,3 +168,36 @@ html, body { max-width: 100%; overflow-x: clip; }
 .payments-list strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .payment-refile { display: grid; gap: 0.25rem; margin-top: 0.375rem; color: var(--muted); font-size: 0.8125rem; }
 .payment-refile select { width: 100%; font-size: 1rem; }
+
+/* Actions that stay in reach at the bottom of a long page, above the tab bar. */
+.sticky-actions { position: sticky; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 6; margin: 0.75rem -1rem 0; padding: 0.75rem 5rem 0.75rem 1rem; background: var(--bg); border-top: 1px solid var(--hair); }
+.tx-save { position: sticky; bottom: 0; z-index: 2; background: var(--bg); padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom)); margin: 0; border-top: 1px solid var(--hair); }
+.tx-summary > span { min-width: 0; overflow-wrap: anywhere; }
+/* To check: a card per place. */
+.screen ul.check-list { list-style: none; padding: 0; margin: 0.75rem 0; }
+.check-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.check-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; margin-top: 0.5rem; }
+@media (min-width: 768px) { .sticky-actions { bottom: 0; } }
+
+/* Home: one number, then what is waiting. */
+.hero { background: var(--tint); border-radius: var(--radius); padding: 1rem; margin: 0.5rem 0 0.75rem; }
+.hero p { color: var(--text); margin: 0; }
+.hero-number { display: block; font-size: 3rem; line-height: 1.1; letter-spacing: -0.02em; }
+.hero .notice { margin-top: 0.75rem; }
+.todo { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 60px; padding: 0.75rem 1rem; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); text-decoration: none; }
+.todo .tx-meta { color: inherit; }
+.screen ul.plain-list { list-style: none; padding: 0; margin: 0.25rem 0; }
+.plain-list > li { padding: 0.5rem 0; min-height: 44px; border-bottom: 1px solid var(--hair); }
+.plain-list > li:last-child { border-bottom: 0; }
+.plain-list > li > a { display: flex; align-items: center; min-height: 44px; }
+.insight-more > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--accent); }
+.review-line { font-size: 1.25rem; color: var(--text); }
+/* To check: one place at a time. */
+.check-card { background: var(--surface); border-radius: var(--radius); padding: 1.25rem 1rem; margin: 0.5rem 0 0.75rem; }
+.check-card h2 { font-size: 1.5rem; margin: 0; overflow-wrap: anywhere; }
+.check-card p { margin: 0.25rem 0; }
+.check-buttons, .check-choose { display: grid; gap: 0.5rem; margin-top: 1rem; }
+.check-buttons { grid-template-columns: 1fr 1fr; }
+.check-buttons .btn-primary { grid-column: 1 / -1; min-height: 64px; font-size: 1.125rem; }
+.check-choose select { display: block; width: 100%; margin-top: 0.25rem; }
+.check-all { width: 100%; }

@@ -160,7 +160,7 @@ describe('the eight fields a finding carries', () => {
     // `everyScreen` below, which is read from the same text. (There was once a `length >= 5` here, and then a named
     // stub: each broke the day the screen it counted on was built. A count of what is missing is not a property of this file.)
     expect(unbuiltScreens).toEqual([])
-    expect(everyScreen).toContain('Dashboard')
+    expect(everyScreen).toContain('Home')
   })
 
   it('fills all eight fields the spec requires, for every one of the ten relationships', () => {

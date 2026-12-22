@@ -28,7 +28,7 @@ const FREQUENCY: Record<Frequency, string> = {
   weekly: 'Every week',
   monthly: 'Every month',
   quarterly: 'Every three months',
-  annual: 'Every year',   // a label for a stored row; this screen's window cannot find a yearly bill (see recurringWindow)
+  annual: 'Every year',
   irregular: 'No regular interval',
 }
 
@@ -217,7 +217,7 @@ export default function Recurring({ today, computedAt }: { today: string; comput
       <p>
         The total counts each payment that comes at a regular interval, has not seemed to stop, and that you have not marked as cancelled. It includes payments you have not yet confirmed.
         It leaves out payments with no regular interval, payments that seem to have stopped, cancelled ones, and any you said are not recurring.
-        A weekly or three-monthly payment is worked out as a cost per month.
+        A weekly, three-monthly or yearly payment is worked out as a cost per month.
       </p>
       </details>
       {views.length === 0
@@ -233,7 +233,7 @@ export default function Recurring({ today, computedAt }: { today: string; comput
                   <summary>When a payment is found</summary>
                   <p>
                     A payment is found when your records show at least {COUNT_WORD[MIN_OCCURRENCES] ?? String(MIN_OCCURRENCES)} payments to the same merchant at a steady interval, such as every week, every month
-                    or every three months. A yearly bill is not found here: the records read cover about fourteen months. A payment with no merchant set is grouped by the bank's description, leaving out any numbers in it. If you have not yet, <a href="#/import">import your bank statements</a>.
+                    or every three months. A yearly bill is found once it has been paid twice, a year apart. A payment with no merchant set is grouped by the bank's description, leaving out any numbers in it. If you have not yet, <a href="#/import">import your bank statements</a>.
                   </p>
                   </details>
                 </>

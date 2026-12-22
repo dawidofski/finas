@@ -4,7 +4,7 @@ import { liveTransactionsBetween } from '../analysis/transactionsInRange'
 import { spendsOf } from '../battery/rank'
 import { addDays, daysBetween, monthKeyOf } from '../lib/dates'
 import { divRound } from '../lib/money'
-import { fold } from '../lib/text'
+import { DESCRIPTION_PREFIX, payeeKey, payeeLabel } from '../lib/payee'
 import { detectRecurring, plausibleChange, type Detected, type Frequency } from './detect'
 
 export interface RecurringView extends Detected {
@@ -32,7 +32,7 @@ export interface RecurringView extends Detected {
  * on the last day of the previous month would look stopped for half of every month. (The rule that a part-month is not a whole
  * month is about totals of spending, not about whether a payment was made.)
  *
- * A YEARLY bill is not found by this window: it holds at most two payments of a yearly bill, and three are needed.
+ * It holds two payments of a YEARLY bill, which is what detectRecurring needs of one.
  */
 export const WINDOW_MONTHS = 14
 
@@ -65,29 +65,15 @@ export function monthlyCostOf(frequency: Frequency, amountCents: number): number
   }
 }
 
-/** How a payment grouped by its description is marked in `merchantId`, so it can never be taken for a merchant's id. */
-export const DESCRIPTION_PREFIX = 'desc:'
-
-/**
- * What a purchase with no merchant is grouped by: the bank's description with every word that holds a digit left out (a
- * reference or card number changes from one payment to the next, the rest of the line does not), accents and case ignored
- * and spaces collapsed. "Pago en TIENDA EJEMPLO* A1234" and "Pago en Tienda Ejemplo* B5678" are the same payee. Null when
- * nothing is left to group by.
- */
-export function descriptionKey(description: string): string | null {
-  const words = fold(description).toUpperCase().split(/\s+/).filter(w => w !== '' && !/\d/.test(w))
-  return words.length === 0 ? null : `${DESCRIPTION_PREFIX}${words.join(' ')}`
-}
-
-/** The name to show for a payment's `merchantId` when no merchant row carries one: a description key without its mark. */
+/** The name to show for a payment's `merchantId` when no merchant row carries one: a description key as a readable name. */
 export function payeeName(merchantId: string): string {
-  return merchantId.startsWith(DESCRIPTION_PREFIX) ? merchantId.slice(DESCRIPTION_PREFIX.length) : merchantId
+  return merchantId.startsWith(DESCRIPTION_PREFIX) ? payeeLabel(merchantId.slice(DESCRIPTION_PREFIX.length)) : merchantId
 }
 
 /**
  * Detection over the window, from the bank rows: spends only (via spendsOf, the project's one definition, so a refund can never
  * merge into the payments), by bank date, up to today. A spend is grouped by the merchant the owner set; one with no merchant
- * is grouped by the bank's description (descriptionKey), since an import sets no merchant and most purchases never get one.
+ * is grouped by the bank's description (payeeKey), since an import sets no merchant and most purchases never get one.
  * The bank's description is used, not the owner's wording of it, so renaming a purchase does not split a payment in two.
  * Reads only; no clock.
  */
@@ -97,7 +83,7 @@ async function detectedNow(today: string): Promise<Detected[]> {
   const described = new Map(bank.map(t => [t.id, t.description]))
   const spends = await spendsOf(bank)
   return detectRecurring(spends.flatMap(s => {
-    const group = s.merchantId ?? descriptionKey(described.get(s.id) ?? '')
+    const group = s.merchantId ?? payeeKey(described.get(s.id) ?? '')
     return group === null || s.date > today ? [] : [{ merchantId: group, valueDate: s.date, amountCents: s.centsOut }]
   }))
 }

@@ -15,6 +15,10 @@ import { forgetTarget, rememberTarget, targetHandle, type BackupTarget, type Per
  * the encrypted one needs a passphrase, and asking for it every day is not something that can run on its own. Every
  * screen that offers this says so.
  *
+ * IT NEVER REPLACES A FULLER BACKUP. After a loss of site data the app is empty, and an owner who points it at the same
+ * file again would have their only copy written over with nothing. So an empty app writes nothing at all, and a file that
+ * holds more transactions or more corrections than the app does is left alone until the owner says otherwise.
+ *
  * Nothing leaves the device: the file is written through the browser, to a place the owner chose.
  *
  * The clock is not read here. `today` (a UTC day) and `at` (the instant) are handed in by the caller, as everywhere else.
@@ -24,6 +28,7 @@ import { forgetTarget, rememberTarget, targetHandle, type BackupTarget, type Per
 export const SUGGESTED_NAME = 'finance-backup-latest.json'
 
 interface PickerWindow {
+  showOpenFilePicker?: (options?: { multiple?: boolean; types?: Array<{ description: string; accept: Record<string, string[]> }> }) => Promise<BackupTarget[]>
   showSaveFilePicker?: (options?: { suggestedName?: string; types?: Array<{ description: string; accept: Record<string, string[]> }> }) => Promise<BackupTarget>
 }
 
@@ -53,6 +58,32 @@ export type RunOutcome =
   /** The browser wants permission, and only a tap of the owner's can give it. */
   | 'needs-tap'
   | 'failed'
+  /** The app holds no transactions, so there is nothing worth keeping and nothing was written. */
+  | 'nothing-to-save'
+  /** The file holds more than the app does. It was left exactly as it is. */
+  | 'file-has-more'
+
+/** How much a backup holds: what the owner would miss. */
+interface Holding { transactions: number; corrections: number }
+
+const holdingOfApp = async (): Promise<Holding> =>
+  ({ transactions: await db.transactions.count(), corrections: await db.annotations.count() })
+
+/**
+ * What the chosen file holds now, or null when it is not a backup of this app (a new, empty file; something else). A file
+ * that cannot be read at all throws, and the run reports a failure rather than writing over something it could not see.
+ */
+async function holdingOfFile(handle: BackupTarget): Promise<Holding | null> {
+  if (handle.getFile === undefined) return null
+  const text = await (await handle.getFile()).text()
+  if (text.trim() === '') return null
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { return null }
+  const tables = (parsed as { tables?: Record<string, unknown> } | null)?.tables
+  if (tables === undefined || tables === null) return null
+  const size = (name: string) => (Array.isArray(tables[name]) ? (tables[name] as unknown[]).length : 0)
+  return { transactions: size('transactions'), corrections: size('annotations') }
+}
 
 /** The day of the last daily backup, as a UTC day, or null when there has not been one. */
 async function lastDayOf(): Promise<string | null> {
@@ -92,13 +123,17 @@ export async function dailyState(): Promise<DailyState> {
  *
  * The database is read only once the day has been checked, so an ordinary launch reads one small row and stops.
  */
-export async function runDailyBackup(today: string, at: number, { ask = false }: { ask?: boolean } = {}): Promise<RunOutcome> {
+export async function runDailyBackup(today: string, at: number, { ask = false, replaceFuller = false, againToday = false }: { ask?: boolean; replaceFuller?: boolean; againToday?: boolean } = {}): Promise<RunOutcome> {
   if (!canChooseFile()) return 'unsupported'
   const handle = await targetHandle()
   if (handle === null) return 'off'
-  if (await lastDayOf() === today) return 'already-today'
+  if (!replaceFuller && !againToday && await lastDayOf() === today) return 'already-today'
   try {
     if (await permissionOf(handle, ask) !== 'granted') return 'needs-tap'
+    const app = await holdingOfApp()
+    if (app.transactions === 0) return 'nothing-to-save'
+    const saved = replaceFuller ? null : await holdingOfFile(handle)
+    if (saved !== null && (saved.transactions > app.transactions || saved.corrections > app.corrections)) return 'file-has-more'
     const text = JSON.stringify(await exportBundle(), null, 2)
     const file = await handle.createWritable()
     await file.write(text)
@@ -111,18 +146,27 @@ export async function runDailyBackup(today: string, at: number, { ask = false }:
   return 'written'
 }
 
-export type ChoiceOutcome = { ok: true; name: string } | { ok: false; reason: 'cancelled' | 'not-kept' | 'unsupported' }
+export type ChoiceOutcome = { ok: true; name: string } | { ok: false; reason: 'cancelled' | 'not-kept' | 'unsupported' | 'nothing-to-save' }
 
 /**
- * Opens the browser's own file picker and keeps what it gives back. The owner creates the file (or picks one to write
- * over) wherever they like, a folder that syncs elsewhere included. Cancelling is not a failure and changes nothing.
+ * Opens the browser's own file picker and keeps what it gives back. The owner makes the file wherever they like, a folder
+ * that syncs elsewhere included. Cancelling is not a failure and changes nothing.
+ *
+ * `existing` uses the picker for OPENING a file. It matters: the picker for saving empties an existing file the moment it
+ * is chosen, before this app is handed anything, so a backup picked there is gone whatever is checked afterwards. For the
+ * same reason no picker opens at all while the app is empty: there is nothing to save, and only something to lose.
  */
-export async function chooseFile(): Promise<ChoiceOutcome> {
-  const open = picker()
-  if (open === undefined) return { ok: false, reason: 'unsupported' }
+export async function chooseFile({ existing = false }: { existing?: boolean } = {}): Promise<ChoiceOutcome> {
+  const save = picker()
+  const reopen = (window as unknown as PickerWindow).showOpenFilePicker
+  if (save === undefined || (existing && reopen === undefined)) return { ok: false, reason: 'unsupported' }
+  if ((await holdingOfApp()).transactions === 0) return { ok: false, reason: 'nothing-to-save' }
+  const types = [{ description: 'Backup file', accept: { 'application/json': ['.json'] } }]
   let handle: BackupTarget
   try {
-    handle = await open({ suggestedName: SUGGESTED_NAME, types: [{ description: 'Backup file', accept: { 'application/json': ['.json'] } }] })
+    const picked = existing && reopen !== undefined ? (await reopen({ multiple: false, types }))[0] : await save({ suggestedName: SUGGESTED_NAME, types })
+    if (picked === undefined) return { ok: false, reason: 'cancelled' }
+    handle = picked
   } catch {
     return { ok: false, reason: 'cancelled' }   // the owner closed the picker, or the browser refused to open it
   }

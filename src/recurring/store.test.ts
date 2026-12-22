@@ -4,7 +4,8 @@ import { db } from '../db/db'
 import { seedDatabase } from '../db/seed'
 import type { AnnotationRow, TransactionRow } from '../db/schema'
 import { addDays } from '../lib/dates'
-import { confirmRecurring, descriptionKey, dismissRecurring, hiddenRecurring, markCancelled, monthlyCostOf, payeeName, recurringPayments, recurringPreview, recurringWindow, restoreRecurring } from './store'
+import { payeeKey } from '../lib/payee'
+import { confirmRecurring, dismissRecurring, hiddenRecurring, markCancelled, monthlyCostOf, payeeName, recurringPayments, recurringPreview, recurringWindow, restoreRecurring } from './store'
 
 const TODAY = '2026-11-18'
 let n = 0
@@ -116,13 +117,13 @@ describe('recurring store', () => {
     const found = await recurringPayments(TODAY, 1)
     expect(found.map(v => v.merchantId).sort()).toEqual(['desc:PAGO EN OTRA TIENDA', 'desc:PAGO EN TELEVISION EJEMPLO*', 'm.x'])
     expect(found.every(v => v.occurrences === 4)).toBe(true)
-    expect(payeeName('desc:PAGO EN OTRA TIENDA')).toBe('PAGO EN OTRA TIENDA')
+    expect(payeeName('desc:PAGO EN OTRA TIENDA')).toBe('Otra Tienda')
     expect(payeeName('m.x')).toBe('m.x')
   })
 
   it('has nothing to group a purchase by when its description is only numbers, and leaves it out', async () => {
-    expect(descriptionKey('  12345 678-9 ')).toBeNull()
-    expect(descriptionKey('Recibo  GIMNASIO   ejemplo 2026/11')).toBe('desc:RECIBO GIMNASIO EJEMPLO')
+    expect(payeeKey('  12345 678-9 ')).toBeNull()
+    expect(payeeKey('Recibo  GIMNASIO   ejemplo 2026/11')).toBe('desc:RECIBO GIMNASIO EJEMPLO')
     await db.transactions.bulkAdd(M6.slice(0, 4).map(m => tx(`${m}-09`, -700, { description: '000111 222' })))
     expect(await recurringPayments(TODAY, 1)).toEqual([])
   })

@@ -228,10 +228,9 @@ describe('Recurring screen', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 3, name: 'Gimnasio Ejemplo' }))
   })
 
-  it('does not promise yearly bills, and says why', async () => {
+  it('says when a yearly bill is found', async () => {
     await mount()
-    expect(text()).not.toMatch(/every year/i)
-    expect(text()).toMatch(/A yearly bill is not found here/)
+    expect(text()).toMatch(/A yearly bill is found once it has been paid twice, a year apart/)
   })
 
   it('describes the regularity by how many payments and a roughly equal interval, not as very even', async () => {

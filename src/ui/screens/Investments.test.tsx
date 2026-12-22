@@ -53,13 +53,13 @@ describe('storing investment rows', () => {
 
 describe('Investments screen', () => {
   it('starts empty, says how to begin, and offers the file', async () => {
-    render(<Investments />)
+    render(<Investments today="2026-11-19" />)
     expect(await screen.findByText(/Nothing imported yet/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Trading 212 history file/)).toHaveAttribute('accept', '.csv,text/csv')
   })
 
   it('imports a file and shows what was paid in, what the holdings cost, the result on sales, dividends and fees', async () => {
-    render(<Investments />)
+    render(<Investments today="2026-11-19" />)
     await screen.findByText(/Nothing imported yet/)
     pick(FILE)
     expect((await screen.findByRole('status')).textContent).toBe('Added 6 rows.')
@@ -81,7 +81,7 @@ describe('Investments screen', () => {
 
   it('says so when a second upload has nothing new, and refuses a file that is not the export without changing anything', async () => {
     await importTrading212(FILE)
-    render(<Investments />)
+    render(<Investments today="2026-11-19" />)
     await screen.findByRole('list', { name: 'Holdings' })
     pick(FILE)
     expect((await screen.findByRole('status')).textContent).toBe('Nothing new: all 6 rows of that file were already here.')
@@ -93,7 +93,7 @@ describe('Investments screen', () => {
 
   it('removes every investment row only after a second, explicit press, and touches nothing else', async () => {
     await importTrading212(FILE)
-    render(<Investments />)
+    render(<Investments today="2026-11-19" />)
     await screen.findByRole('list', { name: 'Holdings' })
     fireEvent.click(screen.getByRole('button', { name: 'Remove all investment records' }))
     expect(await investmentEvents()).toHaveLength(6)

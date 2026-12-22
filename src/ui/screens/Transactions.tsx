@@ -7,6 +7,9 @@ import type { AccountRow, AnnotationRow, CategoryRow, MerchantRow, TransactionKi
 import { formatMonthTitle, formatSpanishDate } from '../../lib/dates'
 import { formatEur } from '../../lib/money'
 import { fold } from '../../lib/text'
+import { payeeLabel, rowName } from '../../lib/payee'
+import { filePayee, othersOfPayee } from '../../categories/payee'
+import { needsCheck } from '../../review/check'
 import { refundSubtractions } from '../../analysis/income'
 import { chooseRoundupParent, parseRoundupParent, roundupContext, unmatchedTransferCount, type RoundupContext } from '../../import/pairing'
 import { linkRefund, refundContext, unconfirmedPositives, unlinkRefund, type RefundContext } from '../../import/refunds'
@@ -179,6 +182,7 @@ export default function Transactions(): ReactNode {
   const [roundup, setRoundup] = useState<RoundupContext | null>(null)
   // A transaction opened from "Money that arrived" may not be on the page that was loaded; it is read on its own.
   const [extra, setExtra] = useState<{ bank: TransactionRow; shown: ResolvedTransaction; ownerCategory: boolean } | null>(null)
+  const [samePayee, setSamePayee] = useState(0)
   const [filtersOpen, setFiltersOpen] = useState(readFiltersOpen)
   const [status, setStatus] = useState<{ text: string; undoId: string | null } | null>(null)
   // Said inside the editor, which stays open after a naming: the screen's own status notice is behind the dialog.
@@ -210,6 +214,13 @@ export default function Transactions(): ReactNode {
     if (openId) void refundContext(openId).then((c) => { if (!stale) setRefund(c) }).catch(() => { if (!stale) setRefund(null) })
     return () => { stale = true }
   }, [openId, data])
+  // How many other payments went to the same payee: what decides whether "do this for all of them" is worth offering.
+  useEffect(() => {
+    let stale = false
+    setSamePayee(0)
+    if (openId) void db.transactions.get(openId).then((t) => (t ? othersOfPayee(t.id, t.description) : 0)).then((n) => { if (!stale) setSamePayee(n) }).catch(() => { /* the offer is an extra */ })
+    return () => { stale = true }
+  }, [openId])
   // Same for a round-up's parent: null for anything that is not an outflow round-up naming a purchase.
   useEffect(() => {
     let stale = false
@@ -289,10 +300,15 @@ export default function Transactions(): ReactNode {
     } finally { setBusy(false) }
   }
 
-  const save = async (id: string, patch: Partial<AnnotationRow>) => {
+  const save = async (id: string, patch: Partial<AnnotationRow>, wholePayee: boolean) => {
     // One patch, one write: one transaction, one learning event per changed field.
-    if (await run(() => writeAnnotation(id, patch, 'owner'), 'The change could not be saved')) {
-      setStatus({ text: 'Saved.', undoId: null }); close()
+    const bank = data?.banks.get(id) ?? here?.bank
+    const all = wholePayee && bank !== undefined && typeof patch.categoryId === 'string' ? { description: bank.description, categoryId: patch.categoryId } : null
+    if (await run(async () => {
+      await writeAnnotation(id, patch, 'owner')
+      if (all) await filePayee(all.description, all.categoryId)
+    }, 'The change could not be saved')) {
+      setStatus({ text: all ? `Saved, for every payment to ${payeeLabel(all.description)}.` : 'Saved.', undoId: null }); close()
     }
   }
   // Delete and restore touch deletedAt and nothing else (§8.1). The bank's values stay exactly as imported.
@@ -341,6 +357,10 @@ export default function Transactions(): ReactNode {
   const deletedShown = paged ? data.deletedCount : data.rows.filter((r) => r.deletedAt !== null && passes(r)).length
   const activeFilters = [filters.search.trim() !== '', filters.accountId !== '', filters.categoryId !== '', filters.kind !== '',
     filters.from !== '', filters.to !== '', filters.visibility !== 'active'].filter(Boolean).length
+  // The five categories most used on the rows loaded, as one-tap choices in the editor.
+  const uses = new Map<string, number>()
+  for (const r of data.rows) if (r.categoryId !== null) uses.set(r.categoryId, (uses.get(r.categoryId) ?? 0) + 1)
+  const usual = leaves.filter((c) => uses.has(c.id)).sort((a, b) => (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0) || (a.id < b.id ? -1 : 1)).slice(0, 5)
   const setFiltersShown = (open: boolean) => { setFiltersOpen(open); writeFiltersOpen(open) }
   const showingDeleted = filters.visibility === 'deleted'
 
@@ -475,7 +495,7 @@ export default function Transactions(): ReactNode {
                     <th scope="col" className="num">Amount</th>
                   </tr>
                 </thead>
-                {[{ key: 'unchecked', label: 'Not checked', rows: visible.filter((r) => !r.reviewed) }, { key: 'checked', label: 'Checked', rows: visible.filter((r) => r.reviewed) }]
+                {[{ key: 'unchecked', label: 'Not checked', rows: visible.filter(needsCheck) }, { key: 'checked', label: 'Checked', rows: visible.filter((r) => !needsCheck(r)) }]
                   .filter((g) => g.rows.length > 0).map((g) => (
                 <tbody key={g.key} className="tx-group" data-group={g.key} data-label={`${g.label} (${g.rows.length})`} aria-label={g.label}>
                   {g.rows.map((r) => {
@@ -486,7 +506,7 @@ export default function Transactions(): ReactNode {
                       <tr key={r.id} className="tx-row" data-deleted={deleted} onClick={() => open(r.id)}>
                         <td className="nowrap">{formatSpanishDate(r.valueDate)}</td>
                         <td>
-                          <button type="button" className="tx-open" data-tx-open={r.id}>{r.description}</button>
+                          <button type="button" className="tx-open" data-tx-open={r.id}>{rowName(r.description)}</button>
                           <small className="tx-meta">
                             {[merchant, category ? (data.ownerCategory.has(r.id) ? category : `${category} (from ING)`) : 'No category', KIND_LABEL[r.kind]]
                               .filter(Boolean).join(' · ')}
@@ -535,7 +555,9 @@ export default function Transactions(): ReactNode {
           categoryIsOwners={data.ownerCategory.has(openRow.id) || (here?.ownerCategory ?? false)}
           busy={busy}
           error={saveError}
-          onSave={(patch) => { void save(openRow.id, patch) }}
+          onSave={(patch, wholePayee) => { void save(openRow.id, patch, wholePayee) }}
+          usual={usual}
+          samePayee={samePayee}
           onDelete={() => { void setDeleted(openRow.id, Date.now()) }}
           onRestore={() => { void setDeleted(openRow.id, null) }}
           onClose={close}

@@ -319,26 +319,28 @@ const isAnswered = (body: Body): boolean => body.kind === 'looked' || (body.kind
 /** The size of an effect as a whole number out of 100: the figure the finding already carries (basis points), over 100. */
 const effectPercent = (finding: Finding): number => Math.min(100, divRound(Math.abs(finding.effect.bp), 100))
 
-function Battery({ rows, judged, intro }: {
+function Battery({ rows, judged, intro, everyQuestion }: {
   rows: Record<RelationshipId, Body>
   judged: readonly { item: RelationshipId; bracket: Bracket }[]
   intro: ReactNode
+  everyQuestion: boolean
 }): ReactNode {
   // WHICH relationships enter the correction is decided once, in src/battery/run.ts (`enteredBrackets`), and arrives
   // here as `judged`. Only a validly tested relationship enters; see the entry rule there.
   const { verdicts, thresholdBp } = correct(judged)
-  const answeredCount = BATTERY.filter((r) => isAnswered(rows[r.id])).length
+  const asked = everyQuestion ? BATTERY : ASKED
+  const answeredCount = asked.filter((r) => isAnswered(rows[r.id])).length
 
   return (
     <>
-      <p className="insight-summary">{answeredCount} of {BATTERY.length} questions answered</p>
+      <p className="insight-summary">{everyQuestion ? `${answeredCount} of ${BATTERY.length} questions answered` : answeredCount === 0 ? 'Nothing stands out yet. This fills in as you import more months.' : `${answeredCount} answered so far`}</p>
       {intro}
       <details className="tip">
         <summary>How the app weighs them together</summary>
         <p>{correctionText(judged.length, [...verdicts.values()].filter((c) => c.survives).length, thresholdBp)}</p>
       </details>
       <ul className="intelligence-list battery-list" aria-label="Each question and what it can say">
-        {BATTERY.map((relationship) => {
+        {asked.filter((q) => everyQuestion || isAnswered(rows[q.id])).map((relationship) => {
           const body = rows[relationship.id]
           const verdict: CorrectionVerdict = body.kind === 'looked'
             ? verdicts.get(relationship.id) ?? { bracket: body.bracket, survives: false }
@@ -398,6 +400,10 @@ function Collapsible({ count, noun, children }: { count: number; noun: string; c
   )
 }
 
+/** The questions on this screen. The ones about mood are left out: the app does not ask for a mood. One that cannot be answered yet is not shown. */
+const MOOD_QUESTIONS: ReadonlySet<string> = new Set(['mood-amount', 'mood-frequency', 'stress-discretionary', 'boredom-impulse'])
+const ASKED = BATTERY.filter((q) => !MOOD_QUESTIONS.has(q.id))
+
 type Period = 'month' | 'all'
 
 /**
@@ -407,7 +413,11 @@ type Period = 'month' | 'all'
  * would stamp every row "midnight UTC" whatever time it really was, and `computedAt` is a stored field that something
  * will eventually show the owner or expire a row by.
  */
-export default function Intelligence({ today, computedAt }: { today: string; computedAt: number }): ReactNode {
+export default function Intelligence({ today, computedAt, everyQuestion = false }: {
+  today: string; computedAt: number
+  /** Lists all the questions the engine asks, answered or not. The app leaves it off: a question with no answer is not news. */
+  everyQuestion?: boolean
+}): ReactNode {
   const [taught, setTaught] = useState<Taught[] | null>(null)
   const [period, setPeriod] = useState<Period>('all')
   const [clusters, setClusters] = useState<RegretCluster[] | null>(null)
@@ -458,7 +468,7 @@ export default function Intelligence({ today, computedAt }: { today: string; com
       <p>
         These are the questions the app asks of your own records, and the only ones. Each needs a certain amount
         recorded before it can be looked at, and until then it lists what it is still short of in place of a figure.
-        Ten questions with nothing behind them yet is the ordinary state of a new set of records.
+        A question with nothing behind it yet is not shown.
       </p>
       <p>
         Nothing is held back from you: as soon as one of them has enough behind it, it appears below with its figure,
@@ -576,11 +586,11 @@ export default function Intelligence({ today, computedAt }: { today: string; com
       </div>
 
       <section className="battery card insight-card" aria-labelledby="battery-heading">
-        <h2 id="battery-heading">{BATTERY.length} questions about your spending</h2>
+        <h2 id="battery-heading">Questions about your spending</h2>
         {batteryError !== null && <>{batteryIntro}<div role="alert" className="notice notice-refusal"><p>{batteryError}</p></div></>}
         {batteryError === null && (battery === null
           ? <>{batteryIntro}<p role="status">Loading what your records can answer…</p></>
-          : <Battery rows={battery.rows} judged={battery.judged} intro={batteryIntro} />)}
+          : <Battery rows={battery.rows} judged={battery.judged} intro={batteryIntro} everyQuestion={everyQuestion} />)}
       </section>
     </section>
   )

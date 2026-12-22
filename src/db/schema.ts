@@ -271,10 +271,15 @@ export interface SettingsRow {
   dayMoods?: Record<string, string>
   /** Rows of imported Trading 212 history files (src/investments). Kept here so they travel in a backup. Absent means none. */
   investments?: InvestmentEvent[]
+  /** What the owner says the investments are worth, and the day they said it. The app looks no prices up. */
+  investmentValue?: { cents: number; asOf: string }
 }
 
 export interface CategoryRule {
   id: string
+  /** The text to look for. For a rule about one payee it is that payee's name, for showing. */
   contains: string
+  /** Set on a rule made by correcting a payment: it matches exactly this payee (payeeKey), never merely a part of a line. */
+  payee?: string
   categoryId: string
 }

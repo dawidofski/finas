@@ -253,5 +253,19 @@ export async function writeAnnotation(
   })
 }
 
+/**
+ * Marks transactions as checked (or not checked again, to undo it) in one write. It touches the workflow flag and nothing
+ * else, so it is no correction and leaves no learning event. A row deleted meanwhile is passed over.
+ */
+export async function markChecked(ids: readonly string[], checked: boolean): Promise<void> {
+  if (ids.length === 0) return
+  await db.transaction('rw', db.transactions, db.annotations, async () => {
+    const there = (await db.transactions.bulkGet([...ids])).flatMap((t) => (t ? [t.id] : []))
+    const held = await db.annotations.bulkGet(there)
+    const at = Date.now()
+    await db.annotations.bulkPut(there.map((id, i) => ({ ...(held[i] ?? emptyAnnotation(id)), reviewed: checked, updatedAt: at })))
+  })
+}
+
 const event = (at: number, type: LearningEventType, payload: unknown): LearningEventRow =>
   ({ id: crypto.randomUUID(), at, type, payload, outcome: null })

@@ -1,3 +1,4 @@
+import { protectStorage, type Protection } from '../../storage'
 import { CoachKey } from '../CoachKey'
 import { DailyBackupSettings } from '../DailyBackup'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -303,6 +304,16 @@ function EncryptedBackup() {
   )
 }
 
+/** Whether the browser has promised not to clear this app's data to make room. Asked at every start; said here either way. */
+function StorageNote(): ReactNode {
+  const [state, setState] = useState<Protection | null>(null)
+  useEffect(() => { let live = true; void protectStorage().then((p) => { if (live) setState(p) }); return () => { live = false } }, [])
+  if (state === null || state === 'unknown') return null
+  return state === 'protected'
+    ? <p>Your browser has agreed not to clear this app&rsquo;s data when the device runs low on space.</p>
+    : <p><strong>Your browser may clear this app&rsquo;s data when the device runs low on space.</strong> Installing the app to your home screen makes it more likely to be kept. Keep a daily backup either way.</p>
+}
+
 export default function Settings(): ReactNode {
   const [mode, setMode] = useState<Mode>('merge')
   const [busy, setBusy] = useState(false)
@@ -428,6 +439,8 @@ export default function Settings(): ReactNode {
 
       <Accounts />
 
+      <StorageNote />
+
       <h2>Back up</h2>
       <EncryptedBackup />
 
@@ -507,6 +520,7 @@ export default function Settings(): ReactNode {
             </details>
           )}
           {preview.report.localSettingsKept && <p>Your settings on this device differ from the backup’s and were kept.</p>}
+          {preview.report.settingsAdded && <p>Added to this device from the backup: {preview.report.settingsAdded.rules} category rules and {preview.report.settingsAdded.investments} investment rows.</p>}
           <h4>Not checked by this preview</h4>
           <ul>{(preview.report.unchecked ?? []).map(u => <li key={u}>{u}</li>)}</ul>
           {preview.mode === 'replace' && (

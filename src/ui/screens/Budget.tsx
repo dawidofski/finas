@@ -3,6 +3,7 @@ import { db } from '../../db/db'
 import type { BudgetAllocationRow, CategoryRow, SavingsGoalRow } from '../../db/schema'
 import { AllocationError, allocationsFor, deleteAllocation, saveAllocation } from '../../budget/allocations'
 import { monthlyBudget, type BudgetLine, type MonthlyBudget } from '../../budget/month'
+import { BudgetFromHistory } from '../BudgetFromHistory'
 import { CategoryPayments } from '../CategoryPayments'
 import { addDays, formatMonthTitle, formatSpanishDate, monthKeyOf } from '../../lib/dates'
 import { centsToTypedString, divRound, formatBp, formatEur, parseTypedAmount, percentBpOf } from '../../lib/money'
@@ -379,7 +380,7 @@ export default function Budget({ today, initialMonth }: { today: string; initial
           </div>
           <h2>Your plan</h2>
           {budgeted.length === 0
-            ? <p>No amounts are planned for this month yet. Use Add an allocation to plan one.</p>
+            ? <><p>No amounts are planned for this month yet. Use Add an allocation to plan one.</p><BudgetFromHistory today={today} onSaved={() => { void reload(true) }} /></>
             : <ul className="budget-lines bg-lines">{budgeted.map((l) => <BudgetedRow key={keyOf(l.targetKind, l.targetId)} line={l} budget={budget} onOpen={openLine} />)}</ul>}
 
           {income.basis !== 'none' && budget.unallocatedCents > 0 && (

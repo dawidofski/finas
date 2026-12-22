@@ -32,8 +32,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 describe('shell', () => {
   it('declares every screen, in navigation order', () => {
     expect(ROUTES.map(r => r.path)).toEqual([
-      '/', '/worth-it', '/transactions', '/recurring', '/budget', '/goals', '/investments', '/intelligence',
-      '/score', '/learning', '/reports', '/settings', '/import', '/categories', '/coach'])
+      '/', '/worth-it', '/transactions', '/check', '/recurring', '/budget', '/goals', '/investments', '/review', '/reports',
+      '/learning', '/score', '/intelligence', '/settings', '/import', '/categories', '/coach'])
   })
   it('renders the screen named by the hash', async () => {
     window.location.hash = '#/transactions'
@@ -54,19 +54,19 @@ describe('shell', () => {
   it('falls back to the dashboard for an unknown hash', async () => {
     window.location.hash = '#/nope'
     render(<App />)
-    expect(await screen.findByRole('heading', { name: /dashboard/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^home$/i })).toBeInTheDocument()
   })
   it('navigating updates the hash and the screen without a reload', async () => {
     window.location.hash = '#/'
     render(<App />)
-    expect(await screen.findByRole('heading', { level: 1, name: /dashboard/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /^home$/i })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: /main/i })
     fireEvent.click(within(nav).getByRole('link', { name: 'Budget' }))
     await waitFor(() => expect(window.location.hash).toBe('#/budget')) // jsdom applies fragment navigation asynchronously
     expect(await screen.findByRole('heading', { level: 1, name: 'Budget' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { level: 1, name: /dashboard/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: /^home$/i })).not.toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Budget' })).toHaveAttribute('aria-current', 'page')
-    expect(within(nav).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current')
+    expect(within(nav).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
   })
   it.each(['#/budget/', '#/budget?x=1', '#/budget/?x=1'])('treats %s as the budget screen', async hash => {
     window.location.hash = hash
@@ -75,7 +75,7 @@ describe('shell', () => {
   })
   it('responds to the browser changing the hash (back/forward)', async () => {
     render(<App />)
-    expect(await screen.findByRole('heading', { level: 1, name: /dashboard/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /^home$/i })).toBeInTheDocument()
     // The dispatch synchronously runs useRoute's listener, which sets state in Nav and Screen. Outside act() that
     // update lands after the assertion below has already read the DOM, so the test would be pinning the pre-navigation
     // render and still pass. React says so with a warning; src/test/setup.ts turns it into a failure.
@@ -86,11 +86,11 @@ describe('shell', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Reports' })).toBeInTheDocument()
   })
   it('exposes exactly five primary destinations for the mobile tab bar', () => {
-    expect(ROUTES.filter(r => r.primary).map(r => r.path)).toEqual(['/', '/transactions', '/budget', '/intelligence', '/settings'])
+    expect(ROUTES.filter(r => r.primary).map(r => r.path)).toEqual(['/', '/transactions', '/budget', '/review', '/settings'])
   })
   // A stub renders a level-1 heading with its title, exactly as a real screen does, so a heading assertion alone cannot tell
   // them apart: on a previous plan a headline screen was unreachable while every test passed. "Not built yet" is what tells them apart.
-  const REAL = ['/', '/import', '/transactions', '/budget', '/intelligence', '/worth-it', '/reports', '/score', '/learning', '/recurring', '/goals', '/coach', '/settings', '/categories', '/investments']
+  const REAL = ['/', '/import', '/transactions', '/budget', '/intelligence', '/worth-it', '/reports', '/score', '/learning', '/recurring', '/goals', '/coach', '/settings', '/categories', '/investments', '/check', '/review']
   // Every screen is built. The list stays, empty, so a placeholder added later has to be pinned here to pass.
   const STUBS: string[] = []
   it('has pinned every route as either a real screen or a stub', () => {
@@ -172,18 +172,19 @@ describe('navigation: five destinations, everything else a tab inside one', () =
 
   it('shows the five destinations and no menu to open', async () => {
     const main = await at('#/')
-    expect(within(main).getAllByRole('link').map(a => a.querySelector('span:last-child')?.textContent)).toEqual(['Dashboard', 'Transactions', 'Budget', 'Intelligence', 'Settings'])
+    expect(within(main).getAllByRole('link').map(a => a.querySelector('span:last-child')?.textContent)).toEqual(['Home', 'Transactions', 'Budget', 'Review', 'Settings'])
     expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
   })
 
   it.each([
-    ['#/transactions', ['All', 'Recurring'], 'All', 'Transactions'],
-    ['#/recurring', ['All', 'Recurring'], 'Recurring', 'Transactions'],
+    ['#/transactions', ['All', 'To check', 'Recurring'], 'All', 'Transactions'],
+    ['#/recurring', ['All', 'To check', 'Recurring'], 'Recurring', 'Transactions'],
+    ['#/check', ['All', 'To check', 'Recurring'], 'To check', 'Transactions'],
     ['#/budget', ['Spending plan', 'Savings goals', 'Investments'], 'Spending plan', 'Budget'],
     ['#/goals', ['Spending plan', 'Savings goals', 'Investments'], 'Savings goals', 'Budget'],
     ['#/investments', ['Spending plan', 'Savings goals', 'Investments'], 'Investments', 'Budget'],
-    ['#/intelligence', ['Patterns', 'Score', 'Advice', 'Month report'], 'Patterns', 'Intelligence'],
-    ['#/score', ['Patterns', 'Score', 'Advice', 'Month report'], 'Score', 'Intelligence'],
+    ['#/review', ['This week', 'Month report'], 'This week', 'Review'],
+    ['#/reports', ['This week', 'Month report'], 'Month report', 'Review'],
     ['#/import', ['General', 'Import a statement', 'Categories'], 'Import a statement', 'Settings'],
     ['#/categories', ['General', 'Import a statement', 'Categories'], 'Categories', 'Settings'],
   ])('%s shows its group of tabs, marks its own, and keeps its destination lit', async (hash, labels, own, destination) => {
@@ -199,13 +200,21 @@ describe('navigation: five destinations, everything else a tab inside one', () =
     for (const r of ROUTES) {
       if (r.tab !== undefined) expect(ROUTES.some(p => p.primary && p.group === r.group), r.path).toBe(true)
     }
-    // The screens with no tab: the dashboard (a destination on its own), the queue it carries as a card, and the coach (the floating button).
-    expect(ROUTES.filter(r => r.tab === undefined).map(r => r.path)).toEqual(['/', '/worth-it', '/coach'])
+    // The screens with no tab: the dashboard (a destination on its own), the queue it carries as a card, the longer screens Review links to, and the coach (the floating button).
+    expect(ROUTES.filter(r => r.tab === undefined).map(r => r.path)).toEqual(['/', '/worth-it', '/learning', '/score', '/intelligence', '/coach'])
   })
 
   it('shows no tabs on a screen that stands alone', async () => {
     await at('#/')
     expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull()
+  })
+
+  it('opens every screen at its top, wherever the last one was scrolled to', async () => {
+    await at('#/budget')
+    document.documentElement.scrollTop = 900
+    await act(async () => { window.location.hash = '#/goals' })
+    await screen.findByRole('heading', { level: 1, name: 'Goals' })
+    expect(document.documentElement.scrollTop).toBe(0)
   })
 
   it('a tab is a link, so choosing one changes the screen', async () => {

@@ -7,6 +7,7 @@ import StorageError from './ui/StorageError'
 import ErrorBoundary from './ui/ErrorBoundary'
 import { boot } from './boot'
 import { registerServiceWorker } from './pwa'
+import { protectStorage } from './storage'
 
 const container = document.getElementById('root')!
 // Shown until the database open resolves, so the owner never sees a white page.
@@ -18,6 +19,7 @@ const root = createRoot(container)
 
 // Render only after open AND seed have finished (see boot.ts for the race this avoids).
 void boot().then(result => {
+  if (result.ok) void protectStorage()
   root.render(
     <StrictMode>
       <ErrorBoundary>

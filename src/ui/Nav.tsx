@@ -2,7 +2,7 @@ import { ROUTES, useRoute, type RouteDef } from './routes'
 import { useTheme, type ThemePreference } from './theme'
 
 const GLYPH: Record<string, string> = {
-  '/': '⌂', '/transactions': '☰', '/budget': '◔', '/intelligence': '✦', '/settings': '⚙',
+  '/': '⌂', '/transactions': '☰', '/budget': '◔', '/review': '✓', '/settings': '⚙',
 }
 
 /** Light, dark or the system's choice. Shown in the side bar on a wide screen and on the Settings page on a phone. */

@@ -70,7 +70,7 @@ export async function addRule(contains: string, categoryId: string): Promise<voi
     if ((await db.categories.get(categoryId)) === undefined) throw new Error('Choose a category that exists.')
     const settings = await getSettings()
     const rules = settings.categoryRules ?? []
-    if (rules.some((r) => ruleText(r.contains) === ruleText(text))) throw new Error(`You already have a rule for "${text}".`)
+    if (rules.some((r) => r.payee === undefined && ruleText(r.contains) === ruleText(text))) throw new Error(`You already have a rule for "${text}".`)
     await db.settings.update('singleton', { categoryRules: [...rules, { id: `rule.${crypto.randomUUID()}`, contains: text, categoryId }] })
   })
 }

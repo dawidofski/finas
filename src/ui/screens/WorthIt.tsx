@@ -51,8 +51,7 @@ export default function WorthIt({ today, embedded = false }: { today: string; em
   useEffect(() => {
     if (!refocus.current || busy) return
     refocus.current = false
-    const target = cardRef.current?.querySelector<HTMLElement>('.mood-row button:not(:disabled), .worth-row button:not(:disabled)')
-    // MoodRow loads its moods after a remount, so its buttons may not exist yet: the card itself is the next best place.
+    const target = cardRef.current?.querySelector<HTMLElement>('.worth-row button:not(:disabled)')
     ;(target ?? cardRef.current ?? emptyRef.current)?.focus()
   }, [busy, done, cursor, load, skipped])
 
@@ -114,13 +113,13 @@ export default function WorthIt({ today, embedded = false }: { today: string; em
     <section className={embedded ? 'mood-queue card' : 'mood-queue'}>
       {embedded ? <h2>Worth it?</h2> : <h1>Worth it?</h1>}
       <Live text={liveText} />
-      <p>A look back at spending from at least {load.days} {load.days === 1 ? 'day' : 'days'} ago that you had already noted a feeling or reason for.</p>
+      <p>A look back at spending from at least {load.days} {load.days === 1 ? 'day' : 'days'} ago that you had already noted a reason for.</p>
       {error !== null && <p role="alert">{error}</p>}
       {current === undefined ? (
         <div ref={emptyRef} tabIndex={-1} className="queue-empty">
           <p role="status">
             {pending.length === 0
-              ? 'There is nothing waiting here right now. Spending shows up once it is old enough and you have noted a mood or a reason for it.'
+              ? 'There is nothing waiting here right now. Spending shows up once it is old enough and you have noted a reason for it.'
               : `You have set aside ${pending.length} for later. They will be here next time.`}
           </p>
           {pending.length > 0 && (

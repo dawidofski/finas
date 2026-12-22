@@ -15,6 +15,8 @@ export interface BackupTarget {
   readonly name: string
   /** Replaces the file's contents: `keepExistingData` is left off, so what was there is written over. */
   createWritable(options?: { keepExistingData?: boolean }): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>
+  /** Reads what is in the file now, so a fuller backup is never written over unseen. */
+  getFile?(): Promise<{ text(): Promise<string> }>
   queryPermission?(descriptor: { mode: 'readwrite' }): Promise<PermissionState>
   requestPermission?(descriptor: { mode: 'readwrite' }): Promise<PermissionState>
 }

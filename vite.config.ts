@@ -37,7 +37,7 @@ export default defineConfig({
   base: './',
   plugins: [react(), contentSecurityPolicy(), VitePWA({
       registerType: 'autoUpdate',
-      workbox: { clientsClaim: true, skipWaiting: true, cleanupOutdatedCaches: true },
+      workbox: { clientsClaim: true, skipWaiting: true, cleanupOutdatedCaches: true, importScripts: ['share-target.js'] },
       manifest: {
         name: 'Personal Finance Intelligence',
         short_name: 'Finance',
@@ -48,6 +48,15 @@ export default defineConfig({
         // Relative, so installation works under https://<user>.github.io/<repo>/ as well as at a domain root.
         start_url: '.',
         scope: '.',
+        // Android offers this app when a file is shared from the bank's app; public/share-target.js receives it.
+        share_target: {
+          action: './share-target', method: 'POST', enctype: 'multipart/form-data',
+          params: { files: [{ name: 'file', accept: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'text/csv', 'text/comma-separated-values', '.xlsx', '.xls', '.csv'] }] },
+        },
+        shortcuts: [
+          { name: 'Import a statement', url: './#/import' },
+          { name: 'To check', url: './#/check' },
+        ],
         // 'any' and 'maskable' are deliberately separate assets. A single asset
         // declared as both is a common mistake: the maskable safe zone needs ~20%
         // padding, so one file is either over-padded as a plain icon or has its
