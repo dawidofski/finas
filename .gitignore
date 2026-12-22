@@ -35,3 +35,7 @@ Thumbs.db
 
 # Agent mutation scratch (never committed)
 scratchpad/
+
+# The companion app is signed on the owner's computer; neither it nor its key is committed
+*.apk
+*.jks

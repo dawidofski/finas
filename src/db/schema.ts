@@ -273,6 +273,18 @@ export interface SettingsRow {
   investments?: InvestmentEvent[]
   /** What the owner says the investments are worth, and the day they said it. The app looks no prices up. */
   investmentValue?: { cents: number; asOf: string }
+  /** The bank's phone notifications handed over by the companion app (src/notifications), oldest first. Absent means none. */
+  notices?: NoticeRow[]
+}
+
+export interface NoticeRow {
+  id: string
+  /** The phone's own day and time, 'YYYY-MM-DD HH:MM'. */
+  at: string
+  title: string
+  text: string
+  /** The owner's own word on it: money out, money in, or not a payment. Absent means it is read from the text. */
+  is?: 'out' | 'in' | 'no'
 }
 
 export interface CategoryRule {

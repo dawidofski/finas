@@ -1,8 +1,9 @@
 import { accountBalances } from '../accounts/balances'
 import { addMonths, daysBetween } from '../lib/dates'
 import { medianOf } from '../lib/stats'
+import { pendingPayments } from '../notifications/store'
 import { billsUntil } from './bills'
-import { readMoney, totalOf } from './read'
+import { readMoney, totalOf, type MoneyRow } from './read'
 
 export type Daily =
   | {
@@ -42,10 +43,20 @@ function monthAfter(date: string): string {
  *
  * It answers nothing rather than guess when there is no salary to count from, or when payday has come and the statement
  * that would show it has not been imported.
+ *
+ * Payments known only from the phone's notifications (src/notifications) count like any other until the statement shows them.
  */
 export async function dailyNumber(today: string): Promise<Daily> {
   const money = await readMoney(today, MONTHS)
   if (money.newest === null) return { kind: 'none', why: 'no-records' }
+  const pending = await pendingPayments(today)
+  for (const p of pending.payments) {
+    // No account: a notification does not say which one, and only a salary's account matters below.
+    const row: MoneyRow = { id: p.id, accountId: '', date: p.date, cents: Math.abs(p.cents), description: p.description, categoryId: null }
+    if (p.use === 'spent') money.spent.push(row)
+    else if (p.use === 'saved') money.saved.push(row)
+    else if (p.use === 'income') money.income.push(row)
+  }
   const largest = Math.max(0, ...money.income.map((r) => r.cents))
   const pay = money.income.filter((r) => r.cents * 10 >= largest * 6).sort((a, b) => (a.date < b.date ? 1 : -1))[0]
   if (pay === undefined) return { kind: 'none', why: 'no-income' }
@@ -59,14 +70,26 @@ export async function dailyNumber(today: string): Promise<Daily> {
   const month = today.slice(0, 7)
   const usual = medianOf([1, 2, 3].map((n) => totalOf(money.saved.filter((r) => r.date.startsWith(addMonths(month, -n)))))) ?? 0
   const savingCents = Math.max(0, usual - savedCents)
-  const billsCents = (await billsUntil(today, payday)).reduce((n, b) => n + b.cents, 0)
-  const balanceCents = (await accountBalances()).find((a) => a.accountId === pay.accountId)?.balanceCents ?? null
+  // A bill whose exact amount has just gone out is that bill, paid: the statement that would say so is not here yet.
+  const out = pending.payments.filter((p) => p.cents < 0)
+  const billsCents = (await billsUntil(today, payday)).reduce((n, b) => {
+    const paid = out.findIndex((p) => -p.cents === b.cents && Math.abs(daysBetween(p.date, b.date)) <= 10)
+    if (paid === -1) return n + b.cents
+    out.splice(paid, 1)
+    return n
+  }, 0)
+  const account = pay.accountId || money.income.filter((r) => r.accountId !== '').sort((a, b) => b.cents - a.cents)[0]?.accountId
+  const printed = (await accountBalances()).find((a) => a.accountId === account)?.balanceCents ?? null
+  const balanceCents = printed === null ? null : pending.payments.reduce((n, p) => n + p.cents, printed)
   const fromMonth = incomeCents - spentCents - savedCents - billsCents - savingCents
   const leftCents = balanceCents === null ? fromMonth : Math.min(fromMonth, balanceCents - billsCents - savingCents)
+  // Notifications that begin where the statement stops, and are still coming in, stand in for a newer statement.
+  const covered = pending.from !== null && pending.to !== null
+    && daysBetween(money.newest, pending.from) <= STALE_AFTER_DAYS && daysBetween(pending.to, today) <= STALE_AFTER_DAYS
   const days = Math.max(1, daysBetween(today, payday))
   return {
     kind: 'number', perDayCents: Math.max(0, Math.floor(leftCents / days)), leftCents, payday, days,
-    asOf: money.newest, stale: daysBetween(money.newest, today) > STALE_AFTER_DAYS,
+    asOf: money.newest, stale: daysBetween(money.newest, today) > STALE_AFTER_DAYS && !covered,
     parts: { incomeCents, spentCents: spentCents + savedCents, billsCents, savingCents, balanceCents },
   }
 }

@@ -10,6 +10,7 @@ import { buildPreview, type ImportPreview } from '../../import/pipeline'
 import { importTrading212, type ImportOutcome } from '../../investments/store'
 import { MAX_FILE_BYTES, TOO_LARGE_MESSAGE } from '../../import/xlsx'
 import { takeSharedFile } from '../../import/shared'
+import { importNotices, isNoticeFile } from '../../notifications/store'
 import { resumeReload, suspendReload } from '../../reloadHold'
 
 type Edits = ReadonlyMap<number, Partial<AnnotationRow>>
@@ -141,6 +142,15 @@ export default function Import(): ReactNode {
         const outcome = await importTrading212(brokerText)
         if (seq !== pickSeq.current) return
         setStage({ kind: 'idle' }); setBroker(outcome)
+        return
+      }
+      const text = new TextDecoder('utf-8').decode(bytes.subarray(0, 64))
+      if (isNoticeFile(text)) {
+        // The companion app's notifications: stored at once, each once, and shown on Home until a statement covers them.
+        await importNotices(new TextDecoder('utf-8').decode(bytes))
+        if (seq !== pickSeq.current) return
+        setStage({ kind: 'idle' })
+        window.location.hash = '#/'
         return
       }
       const preview = await buildPreview(bytes, file.name)

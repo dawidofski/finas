@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import Budget from './Budget'
 import Home from './Home'
 import Review from './Review'
+import Import from './Import'
+import { HEADING, importNotices } from '../../notifications/store'
 import { allocationsFor } from '../../budget/allocations'
 import { db } from '../../db/db'
 import { seedDatabase } from '../../db/seed'
@@ -62,4 +64,24 @@ it('makes a budget from the last months in one tap, without the line that was un
   fireEvent.click(screen.getByRole('button', { name: 'Use this budget' }))
   await waitFor(async () => expect(await allocationsFor('2026-12')).toMatchObject([{ fixedCents: 10000 }]))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Use this budget' })).toBeNull())
+})
+
+it('shows payments from the phone, asks about an unclear one, and takes a wrong one away', async () => {
+  await db.transactions.add(tx('2026-12-01', 200000, 'Nomina'))
+  await importNotices(`${HEADING}\na,2026-12-10 10:00,"Compra","Compra de 40,00 € en TIENDA EJEMPLO"\nb,2026-12-11 10:00,"ING","Movimiento de 14,00 €"\n`)
+  render(<Home today={TODAY} computedAt={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Money out' }))
+  expect(await screen.findByText('2 new payments since your statement')).toBeInTheDocument()
+  expect(screen.queryByText('Is this a payment?')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /Remove Tienda Ejemplo/ }))
+  expect(await screen.findByText('1 new payment since your statement')).toBeInTheDocument()
+})
+
+it('takes the companion app’s file on the Import page and goes to Home', async () => {
+  window.location.hash = '#/import'
+  const { container } = render(<Import />)
+  const file = new File([`${HEADING}\na,2026-12-10 10:00,"Compra","Compra de 40,00 € en TIENDA"\n`], 'ing.csv', { type: 'text/csv' })
+  fireEvent.change(container.querySelector('input[type=file]') as HTMLInputElement, { target: { files: [file] } })
+  await waitFor(() => expect(window.location.hash).toBe('#/'))
+  expect((await db.settings.get('singleton'))?.notices).toHaveLength(1)
 })
