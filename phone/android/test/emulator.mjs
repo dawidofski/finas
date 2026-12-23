@@ -59,9 +59,12 @@ try {
   post('one', 'Compra', 'Compra de 12,50 € en SUPER PLAZA'); post('two', 'Bizum recibido', 'Persona Ejemplo te ha enviado 15,00 €')
   await until('with the app closed, payments are read', () => { const l = state().pays; return l.length === 3 && l.some((p) => p.cents === -1250 && p.cat === 'food') && l.some((p) => p.is === 'ask') })
   await until('it says what is left today', () => /left today/.test(tells()))
-  sh('cmd statusbar expand-notifications'); await shot('2-shade')
-  const pressed = await tap(/^income$/i); if (!pressed) console.log('note the Income button was not on screen; the answer is sent another way')
-  if (!pressed) { sh('cmd statusbar collapse'); launch(); await page(`location.hash='payment/${state().pays.find((p) => p.is === 'ask').id}'`); await wait(500); await press('Income') }
+  let pressed = false
+  for (let i = 0; i < 4 && !pressed; i++) {
+    sh('cmd statusbar expand-notifications'); await wait(5000); await shot('2-shade'); pressed = await tap(/^income$/i)
+    if (!pressed) { await tap(/^(expand|35|15,00.*came in)$/i); await wait(2000); pressed = await tap(/^income$/i); sh('cmd statusbar collapse'); await wait(1500) }
+  }
+  ok('the notification has a button to answer with', pressed)
   await until('an answer on the notification is remembered', () => state().pays.some((p) => p.is === 'income' && p.cents === 1500))
   sh('cmd statusbar collapse')
 

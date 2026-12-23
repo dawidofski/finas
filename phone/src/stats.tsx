@@ -19,7 +19,7 @@ export function Numbers({ s, today }: Screen) {
   const wasKnown = known(s, `${addMonths(which, -1)}-01`), of = (l: typeof inMonth, id: string | null): number => -l.filter((p) => p.cat === id).reduce((a, p) => a + p.cents, 0)
   const cats = [...s.cats.map((c) => ({ id: c.id as string | null, name: c.name, color: c.color as string })), { id: null, name: 'Not answered yet', color: 'yolk' }].map((c) => ({ ...c, v: of(inMonth, c.id), d: of(inMonth, c.id) - of(last, c.id) })).filter((c) => c.v > 0).sort((a, b) => b.v - a.v)
   const total = cats.reduce((a, c) => a + c.v, 0)
-  const months = [5, 4, 3, 2, 1, 0].map((n) => monthFacts(s, addMonths(m, -n), today, spent)).filter((f) => f.income !== null), high = Math.max(1, ...months.map((f) => f.income ?? 0))
+  const months = [5, 4, 3, 2, 1, 0].map((n) => monthFacts(s, addMonths(m, -n), today, spent)).filter((f) => f.income !== null && f.kept !== null), high = Math.max(1, ...months.map((f) => f.income ?? 0))
   const times = [['Morning', 5, 12], ['Afternoon', 12, 17], ['Evening', 17, 21], ['Night', 21, 29]] as const, live = s.pays.filter((p) => isDaily(s, p) && p.src !== 'old' && day(p) >= addDays(today, -84))
   const at = (dow: number, a: number, b: number): number => -live.filter((p) => { const h = hour(p), d = h < 5 ? addDays(day(p), -1) : day(p); return (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7 === dow && (h < 5 ? h + 24 : h) >= a && (h < 5 ? h + 24 : h) < b }).reduce((x, p) => x + p.cents, 0)
   const cells = times.map(([, a, b]) => [0, 1, 2, 3, 4, 5, 6].map((d) => at(d, a, b))), hot = Math.max(1, ...cells.flat())

@@ -48,7 +48,9 @@ export function monthFacts(s: State, month: string, today: string, spent = spent
   const inOf = (m: string): number | null => { const l = s.pays.filter((p) => p.is === 'income' && incomeMonth(p) === m); return l.length > 0 ? sum(l) : null }
   const income = inOf(month)
   const before = [1, 2, 3].flatMap((n) => { const v = inOf(addMonths(month, -n)); return v === null ? [] : [v] })
-  const counted = income ?? (before.length > 0 ? Math.min(...before) : null)
+  // More than a week of it unseen: the pay may well have come in then, so there is nothing honest to say about savings.
+  const blind = daysOf(month).filter((d) => d < today && !known(s, d)).length > 7
+  const counted = blind ? null : income ?? (before.length > 0 ? Math.min(...before) : null)
   const inMonth = s.pays.filter((p) => monthOf(p.at) === month)
   const paid = -sum(inMonth.filter((p) => p.is === 'spend' && isFixed(s, p)))
   const { subs, bills } = subscriptions(s, today)

@@ -110,6 +110,10 @@ describe('the sums', () => {
     const f = monthFacts(fresh({ cover: [{ from: '2026-12-20', to: null }] }), '2026-12', T)
     expect([f.unknown, f.days]).toEqual([19, f.plan - goalOf(fresh(), '2026-12-20') - 2 * 2500])
   })
+  it('says nothing about savings in a month it mostly missed', () => {
+    const s = fresh({ cover: [{ from: '2026-12-20', to: null }], pays: [pay('2026-12-21', 1500, 'A')], saved: { cents: 100, month: '2026-12' } })
+    expect([monthFacts(s, '2026-12', T).kept, savedNow(s, '2027-01-05')]).toEqual([null, 100])
+  })
   it('counts a row of good days only over days it knows', () => {
     expect(streak(fresh({ cover: [{ from: '2026-12-20', to: null }] }), T)).toBe(3)
     expect(streak(fresh({ pays: [pay('2026-12-21', -2501, 'Bar', 'out')] }), T)).toBe(1)
