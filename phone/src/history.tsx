@@ -52,7 +52,7 @@ export function History({ s, today }: Screen) {
   if (s.hide) return <>{head}<p>Amounts are hidden. You can show them again in settings.</p></>
   const { now: a, then: b, running } = compare(s, per, start, back, now, H.fixed), va = total(a.part), vb = total(b.part), d = va - vb
   const list = bars(s, per, today, H.fixed), top = Math.max(1, ...list.map((x) => x.cents)), w = 320 / list.length, first = list[0]?.start ?? here
-  const name = nameOf(per, start, today), other = nameOf(per, b.start, today), when = !running ? '' : per === 'day' ? ' by this time' : per === 'week' ? ` up to ${weekday(today)}` : ` up to ${date(today)}`.replace(per === 'month' ? / \S+$/ : /$^/, '')
+  const name = nameOf(per, start, today), other = nameOf(per, b.start, today), when = !running ? '' : per === 'day' ? ' by this time' : per === 'week' ? ` up to ${weekday(today)}` : per === 'month' ? ` up to day ${Number(today.slice(8))}` : ` up to ${date(today)}`
   const old = [...a.all, ...b.all].some((p) => p.src === 'old')
   return (
     <>{head}
