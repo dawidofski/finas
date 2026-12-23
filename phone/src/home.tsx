@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { addDays, daysOf, forecast, goalOf, isDaily, known, monthFacts, monthOf, savedNow, spentByDay, streak, weekend, weekOf } from './figures'
+import { addDays, budgetGoal, daysBetween, daysOf, forecast, goalOf, isDaily, known, monthFacts, monthOf, savedNow, spentByDay, streak, tiltOf, weekend, weekOf } from './figures'
 import { status, phone } from './bridge'
-import { day, sorted, type State } from './model'
+import { compare, endOf, startOf, total } from './periods'
+import { day, sorted, type Per, type State } from './model'
 import { apply } from './work'
 import { Art, Tile } from './tile'
-import { Back, date, eur, month, Num, Row, save, typed, weekday, type Screen } from './ui'
+import { Back, date, eur, month, Num, Row, save, Switch, typed, weekday, type Screen } from './ui'
 
 const Gear = ({ go }: { go: Screen['go'] }) => <button aria-label="Settings" onClick={() => go('sources')}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.5" /><circle cx="9" cy="17" r="2.5" /></svg></button>
 export const Money = ({ s, cents, whole }: { s: State; cents: number; whole?: boolean }) => <>{s.hide ? '•••' : eur(cents, whole)}</>
@@ -53,9 +54,10 @@ export function Home({ s, today, go }: Screen) {
   const st = status(), spent = spentByDay(s), v = spent.get(today) ?? 0, g = goalOf(s, today), left = g - v, n = streak(s, today, spent)
   const week = weekOf(today), sofar = week.reduce((a, d) => a + (d <= today ? spent.get(d) ?? 0 : 0), 0), goal = week.reduce((a, d) => a + goalOf(s, d), 0)
   const f = forecast(s, today, Number(st.now.slice(11, 13)))
-  const inMonth = s.pays.filter((p) => monthOf(p.at) === monthOf(today) && p.is === 'spend')
-  const all = daysOf(monthOf(today)), pace = (all.indexOf(today) + 1) / all.length
-  const budgets = s.cats.map((c) => ({ c, v: -inMonth.filter((p) => p.cat === c.id).reduce((a, p) => a + p.cents, 0) })).filter((b) => b.v > 0 || b.c.budget !== null)
+  // Each budget is held against its own day, week, month or year. Without one, the month is shown.
+  const within = (per: Per) => { const a = startOf(per, today), z = endOf(per, a); return { pays: s.pays.filter((p) => p.is === 'spend' && day(p) >= a && day(p) <= z), pace: (daysBetween(a, today) + 1) / (daysBetween(a, z) + 1) } }
+  const times = { day: within('day'), week: within('week'), month: within('month'), year: within('year') }, vs = compare(s, 'week', startOf('week', today), 1, st.now, false), dw = total(vs.now.part) - total(vs.then.part)
+  const budgets = s.cats.map((c) => ({ c, per: c.budget === null ? 'month' as const : c.per ?? 'month' })).map(({ c, per }) => ({ c, per, pace: times[per].pace, v: -times[per].pays.filter((p) => p.cat === c.id).reduce((a, p) => a + p.cents, 0) })).filter((b) => b.v > 0 || b.c.budget !== null)
   const newest = sorted(s.pays).filter((p) => p.src !== 'old').reverse().slice(0, 4)
   const asking = s.pays.filter((p) => p.is === 'ask' || (p.is === 'spend' && p.cat === null)).length
   return (
@@ -68,12 +70,12 @@ export function Home({ s, today, go }: Screen) {
       <p className="soft sm" style={{ marginTop: 12 }}>{left < 0 ? 'Tomorrow starts fresh.' : n > 0 ? `Stay under and it is ${n + 1} days in a row.` : 'Stay under today to start a row.'}
         {f && left >= 0 && ` Days like this one ended under the goal ${f.under} times out of ${f.of}.`}</p>
       <div className="row"><h2>This week</h2><button className="link" onClick={() => go('goal')}>Change goals</button></div><Week s={s} today={today} />
-      <p className="sm"><b><Money s={s} cents={sofar} /></b> of {eur(goal, true)} for the week.</p>
+      <p className="sm"><b><Money s={s} cents={sofar} /></b> of {eur(goal, true)} for the week.{!s.hide && vs.then.seen === vs.then.of && Math.abs(dw) >= 50 && ` ${eur(Math.abs(dw), true)} ${dw > 0 ? 'more' : 'less'} than last week by now.`} <button className="link" style={{ minHeight: 32 }} onClick={() => go('history')}>Compare</button></p>
       <Savings s={s} today={today} go={go} />
-      <div className="white"><div className="row"><h2>{month(today)} budget</h2><button className="link" onClick={() => go('cats')}>Edit</button></div>
+      <div className="white"><div className="row"><h2>Budgets</h2><button className="link" onClick={() => go('cats')}>Edit</button></div>
         {budgets.length === 0 && <p className="soft">Nothing spent yet this month.</p>}
-        {budgets.map(({ c, v }) => <div key={c.id} style={{ margin: '14px 0' }}><div className="row"><span>{c.name}</span><span className="r sm"><b><Money s={s} cents={v} whole /></b>{c.budget !== null && (v > c.budget && !s.hide ? <span style={{ color: 'var(--clay2)', fontWeight: 600 }}>, {eur(v - c.budget, true)} over</span> : <span className="soft"> of {eur(c.budget, true)}</span>)}</span></div>
-          {c.budget !== null && <div className="bar" style={{ ['--c' as string]: `var(--${c.color})`, marginTop: 6 }}><i style={{ width: `${Math.min(100, c.budget > 0 ? (v / c.budget) * 100 : 100)}%` }} />{!c.fixed && <b style={{ left: `${pace * 100}%` }} />}</div>}</div>)}
+        {budgets.map(({ c, v, per, pace }) => <div key={c.id} style={{ margin: '14px 0' }}><div className="row"><span>{c.name} <span className="soft sm">{per === 'day' ? 'today' : `this ${per}`}</span></span><span className="r sm"><b><Money s={s} cents={v} whole /></b>{c.budget !== null && (v > c.budget && !s.hide ? <span style={{ color: 'var(--clay2)', fontWeight: 600 }}>, {eur(v - c.budget, true)} over</span> : <span className="soft"> of {eur(c.budget, true)}</span>)}</span></div>
+          {c.budget !== null && <div className="bar" style={{ ['--c' as string]: `var(--${c.color})`, marginTop: 6 }}><i style={{ width: `${Math.min(100, c.budget > 0 ? (v / c.budget) * 100 : 100)}%` }} />{!c.fixed && per !== 'day' && <b style={{ left: `${pace * 100}%` }} />}</div>}</div>)}
         {budgets.some((b) => b.c.budget !== null && !b.c.fixed) ? <p className="soft sm">The line marks today. Left of it, you are on pace.</p> : <button className="link" onClick={() => go('cats')}>Set budgets</button>}</div>
       <div className="row"><h2>Just in</h2>{asking > 0 && <span className="sm soft">{asking} to answer</span>}</div>
       {newest.length === 0 && <p className="soft">Nothing yet. The next notification of a payment shows up here.</p>}
@@ -101,16 +103,26 @@ export function Goals({ s, today, go }: Screen) {
   const [goal, set] = useState(s.goal)
   const [name, setName] = useState(s.target?.name ?? ''), [target, setTarget] = useState(s.target ? eur(s.target.cents, true).replace(/[^\d.,]/g, '') : '')
   const [saved, setSaved] = useState(() => { const v = savedNow(s, today); return v === null ? '' : eur(v, true).replace(/[^\d.,]/g, '') })
+  const b = budgetGoal(s, today), [follow, setFollow] = useState(s.follow && !!b?.goal)
+  // Following the budgets the week is fixed: more for one kind of day is less for the other.
+  const move = (g: State['goal']): void => {
+    if (!follow || !b) return set(g)
+    const w = Math.round(b.week / 100) * 100
+    set(g.wd !== goal.wd ? { wd: Math.min(g.wd, Math.floor(w / 500) * 100), we: Math.max(0, Math.round((w - 5 * g.wd) / 200) * 100) } : { we: Math.min(g.we, Math.floor(w / 200) * 100), wd: Math.max(0, Math.round((w - 2 * g.we) / 500) * 100) })
+  }
   const f = monthFacts({ ...s, goal }, monthOf(today), today), kept = f.planned
   const have = typed(saved), want = typed(target)
   const bad = (target !== '' && want === null) || (saved !== '' && have === null) || (want !== null && want > 0 && name.trim() === '')
   const keep = (): void => {
     const was = savedNow(s, today)
-    save((x) => ({ ...x, goal, target: want !== null && want > 0 ? { name: name.trim(), cents: want } : null, saved: have === null ? null : was !== null && Math.round(was / 100) === Math.round(have / 100) ? x.saved : { cents: have, month: monthOf(today) } }))
+    save((x) => ({ ...x, goal, tilt: tiltOf(goal), follow: b?.goal ? follow : x.follow, target: want !== null && want > 0 ? { name: name.trim(), cents: want } : null, saved: have === null ? null : was !== null && Math.round(was / 100) === Math.round(have / 100) ? x.saved : { cents: have, month: monthOf(today) } }))
     go('home')
   }
   return (
-    <><Back title="Your goals" /><Sliders s={s} today={today} goal={goal} set={set} />
+    <><Back title="Your goals" />
+      {b?.goal && <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}><div style={{ flex: 1 }}><b>Follow my budgets</b><p className="soft sm">{follow ? `They come to ${eur(b.week, true)} a week. Move a slider to divide it differently.` : `Your budgets come to ${eur(b.week, true)} a week; your goal is your own.`}</p></div><Switch on={follow} label="Follow my budgets" tap={() => { if (!follow && b.goal) set(b.goal); setFollow(!follow) }} /></div>}
+      {b && !b.goal && <p className="soft sm">Once {b.missing.join(', ')} {b.missing.length === 1 ? 'has' : 'have'} a budget too, this goal can follow your budgets.</p>}
+      <Sliders s={s} today={today} goal={goal} set={move} />
       <div className="row" style={{ marginTop: 24 }}><span>A week</span><b className="r">{eur(5 * goal.wd + 2 * goal.we, true)}</b></div><div className="row" style={{ marginTop: 8 }}><span>This month</span><b className="r">{eur(f.plan, true)}</b></div>
       {f.counted !== null && kept !== null && <div className="band"><h2 style={{ marginBottom: 2 }}>What that does to your savings</h2><p className="sm" style={{ marginBottom: 14 }}>{f.income !== null ? `With the ${eur(f.income, true)} that came in for ${month(today)}.` : `With ${eur(f.counted, true)}, your lowest recent month.`}</p>
         <svg viewBox="0 0 320 132" width="100%" role="img" aria-label={`Fixed costs ${eur(f.fixed, true)}, your days ${eur(f.plan, true)}, kept ${eur(kept, true)}`}>{(() => { let x = 0; const all = Math.max(f.counted, f.fixed + f.plan, 1); return ([['Fixed costs', f.fixed, 'rgba(255,255,255,.28)'], ['Your days', f.plan, '#fff'], ['Kept', Math.max(0, kept), '#f2b021']] as const).map(([t, v, c], i) => { const w = (v / all) * 320, at = x; x += w; return <g key={t}><rect x={at} width={Math.max(0, w - 2)} height="52" fill={c} /><rect y={70 + i * 22} width="12" height="12" fill={c} /><text x="20" y={81 + i * 22} fontSize="15" fill="#fff">{t}</text><text x="320" y={81 + i * 22} fontSize="15" fontWeight="700" textAnchor="end" fill="#fff">{eur(v, true)}</text></g> }) })()}</svg>

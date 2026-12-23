@@ -28,7 +28,9 @@ export interface Payment {
   /** The owner said this is not the same as another payment, so it is never joined to one again. */
   alone?: true
 }
-export interface Category { id: string; name: string; color: Color; budget: number | null; fixed: boolean }
+export type Per = 'day' | 'week' | 'month' | 'year'
+/** `per` is what the budget is for; a month when it is absent. */
+export interface Category { id: string; name: string; color: Color; budget: number | null; per?: Per; fixed: boolean }
 export type Color = 'leaf' | 'clay' | 'cobalt' | 'yolk' | 'plum' | 'slate' | 'rose' | 'teal'
 export interface Unread { id: string; at: string; title: string; text: string; from?: 'wallet' }
 /** A sentence the owner explained once: a pattern with the amount and the name left open. way 0 means: not a payment. */
@@ -38,6 +40,10 @@ export interface State {
   v: 1
   set: boolean
   goal: { wd: number; we: number }
+  /** The daily goal is worked out from the budgets whenever they say enough. */
+  follow: boolean
+  /** How much a weekend day may cost for each euro of a weekday. Null: as the goal stands. */
+  tilt: number | null
   saved: { cents: number; month: string } | null
   target: { name: string; cents: number } | null
   cats: Category[]
@@ -75,7 +81,7 @@ export const CATS: Category[] = [
 ]
 
 export const empty = (): State => ({
-  v: 1, set: false, goal: { wd: 2500, we: 4500 }, saved: null, target: null, cats: CATS.map((c) => ({ ...c })), pays: [], unread: [], taught: [],
+  v: 1, set: false, goal: { wd: 2500, we: 4500 }, follow: true, tilt: null, saved: null, target: null, cats: CATS.map((c) => ({ ...c })), pays: [], unread: [], taught: [],
   places: {}, subs: {}, cover: [], last: 0, score: {}, wallet: false, hide: false, tell: true, told: [], pass: null, backedUp: null,
 })
 

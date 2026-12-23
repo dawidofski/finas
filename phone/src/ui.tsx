@@ -36,7 +36,7 @@ export const Back = ({ title }: { title: string }) => (
 )
 export const Chip = ({ on, children, tap }: { on: boolean; children: ReactNode; tap: () => void }) => <button className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={tap}>{children}</button>
 export const Switch = ({ on, label, tap }: { on: boolean; label: string; tap: () => void }) => <button className={`sw ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={tap} />
-export const Tabs = ({ at }: { at: string }) => <div className="seg">{[['stats', 'Numbers'], ['ifthen', 'If, then'], ['subs', 'Subscriptions']].map(([h, t]) => <a key={h} href={`#${h}`} className={at === h ? 'on' : ''} aria-current={at === h ? 'page' : undefined}>{t}</a>)}</div>
+export const Tabs = ({ at }: { at: string }) => <div className="seg">{[['stats', 'Numbers'], ['history', 'History'], ['ifthen', 'If, then'], ['subs', 'Subscriptions']].map(([h, t]) => <a key={h} href={`#${h}`} className={at === h ? 'on' : ''} aria-current={at === h ? 'page' : undefined}>{t}</a>)}</div>
 
 export function look(s: State, p: Payment): { icon: string; color: string; label: string } {
   if (p.is === 'ask') return { icon: 'ask', color: 'yolk', label: 'What was this?' }

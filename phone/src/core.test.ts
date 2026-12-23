@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays } from '../../src/lib/dates'
-import { forecast, goalOf, incomeMonth, monthFacts, savedNow, streak, unusual, weekend, weekOf } from './figures'
+import { bars, compare, total } from './periods'
+import { budgetGoal, followBudgets, forecast, goalOf, incomeMonth, monthFacts, savedNow, streak, unusual, weekend, weekOf } from './figures'
 import { keyOf } from './guess'
 import { empty, type Payment, type State } from './model'
 import { addOld, putBack, readOld } from './old'
@@ -170,6 +171,47 @@ describe('Google Wallet beside ING', () => {
   it('gives back what the other app said when a sentence was read wrong', () => {
     const s = take(fresh(), [notice('Compra de 7,00 € en KROKODIL'), wallet('Krokodil', '€7.00 with Visa ••1')]).state, u = unreadAgain(s, s.pays[0]!.id)
     expect([u.pays.map((p) => p.from), u.unread.length, readAgain(u).pays.length]).toEqual([['wallet'], 1, 1])
+  })
+})
+
+describe('budgets and the daily goal', () => {
+  const cats = (b: Record<string, [number, 'day' | 'week' | 'month' | 'year']>): State['cats'] => empty().cats.map((c) => (b[c.id] ? { ...c, budget: b[c.id]![0], per: b[c.id]![1] } : c.fixed ? c : { ...c, budget: 0 }))
+  it('adds up budgets of every length, bills apart, and keeps the weekend split', () => {
+    const s = followBudgets(fresh({ goal: { wd: 1000, we: 2000 }, cats: cats({ food: [7000, 'week'], out: [500, 'day'], fun: [73050, 'year'], home: [90000, 'month'] }) }), T)
+    // 70 + 35 + 14 = 119 a week: 5 x 13 and 2 x 27.
+    expect([s.goal, budgetGoal(s, T)!.week]).toEqual([{ wd: 1300, we: 2700 }, 11900])
+    expect(followBudgets(s, T)).toBe(s)
+    const small = followBudgets({ ...s, cats: cats({ food: [200, 'month'] }) }, T)
+    expect(followBudgets({ ...small, cats: s.cats }, T).goal).toEqual(s.goal)
+  })
+  it('does not turn one small budget into the whole goal', () => {
+    const one = empty().cats.map((c) => (c.id === 'fun' ? { ...c, budget: 3000 } : c)), s = fresh({ cats: one })
+    expect([followBudgets(s, T).goal, budgetGoal(s, T)!.missing.length]).toEqual([s.goal, 6])
+    const seen = fresh({ cats: one, cover: [{ from: '2026-10-01', to: null }], pays: [pay('2026-11-10', -56000, 'SUPER', 'food')] })
+    expect(budgetGoal(seen, T)).toMatchObject({ missing: [], usual: [{ name: 'Groceries', week: 7000 }], week: 7690 })
+  })
+  it('leaves the goal alone without budgets, or when the owner set it', () => {
+    const none = fresh(), own = fresh({ follow: false, cats: cats({ food: [7000, 'week'] }) })
+    expect([followBudgets(none, T), followBudgets(own, T)]).toEqual([none, own])
+  })
+})
+
+describe('one period beside another', () => {
+  const s = fresh({ cover: [{ from: '2026-11-25', to: null }], pays: [pay('2026-12-22T10:00', -500, 'A', 'food'), pay('2026-12-22T20:00', -900, 'A', 'food'), pay('2026-12-23T09:00', -300, 'A', 'food'), pay('2026-12-16T13:00', -100, 'A', 'food'), pay('2026-12-18T13:00', -7000, 'A', 'food'), pay('2026-12-02T08:00', -80000, 'Rent', 'home')] })
+  const at = `${T}T14:00`, v = (c: ReturnType<typeof compare>): number[] => [total(c.now.part), total(c.then.part), total(c.then.all)]
+  it('compares up to the same moment while one still runs', () => {
+    expect(v(compare(s, 'day', T, 1, at, false))).toEqual([300, 500, 1400])
+    expect(v(compare(s, 'week', '2026-12-21', 1, at, false))).toEqual([1700, 100, 7100])
+    expect(v(compare(s, 'week', '2026-12-14', 1, at, false))).toEqual([7100, 0, 0])
+  })
+  it('knows how much of the earlier one it saw, and keeps bills apart unless asked', () => {
+    expect(compare(s, 'month', '2026-12-01', 1, at, false).then).toMatchObject({ seen: 0, of: 23 })
+    expect(v(compare(s, 'month', '2026-12-01', 1, at, true))[0]).toBe(88800)
+    expect(compare(s, 'month', '2027-03-01', 1, '2027-03-31T10:00', false).then).toMatchObject({ end: '2027-02-28', of: 28 })
+  })
+  it('draws what it never saw as unknown, not as nothing spent', () => {
+    expect(bars(s, 'month', T, false).slice(-3).map((b) => [b.start, b.cents, b.blank])).toEqual([['2026-10-01', 0, true], ['2026-11-01', 0, false], ['2026-12-01', 8800, false]])
+    expect(bars(s, 'year', T, false).map((b) => b.start.slice(0, 4))).toEqual(['2022', '2023', '2024', '2025', '2026'])
   })
 })
 

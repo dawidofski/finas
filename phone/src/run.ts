@@ -2,6 +2,7 @@ import { encryptBundle } from '../../src/db/encryptedBackup'
 import type { Bundle } from '../../src/db/backup'
 import { formatEur } from '../../src/lib/money'
 import { change, current, phone, status } from './bridge'
+import { followBudgets } from './figures'
 import type { State } from './model'
 import { apply, morning, take, tellPayment, watch, widgetOf, type Notice, type Tell } from './work'
 
@@ -11,7 +12,7 @@ export const today = (): string => status().now.slice(0, 10)
 export function catchUp(): void {
   const day = today()
   const access = status().access
-  change((s) => watch(s, access, day))
+  change((s) => followBudgets(watch(s, access, day), day))
   const taps = JSON.parse(phone.actions()) as string[]
   if (taps.length > 0) change((s) => taps.reduce((x, t) => apply(x, t, day), s))
   phone.wallet(current().wallet)

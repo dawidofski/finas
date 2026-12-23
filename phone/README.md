@@ -2,7 +2,7 @@
 
 One app that reads the ING app's notifications, and Google Wallet's if switched on, and does everything else on the phone: a goal for each day, what that does to savings, budgets, payments with filters, subscriptions, patterns, and three home-screen widgets. It takes no statements. It asks Android for no internet permission, so it cannot send anything anywhere.
 
-- `src/` is the page: `read.ts` reads a notification (and learns a sentence it is shown once), `work.ts` files payments, `figures.ts` has the sums, `patterns.ts` the if-then rules, `subs.ts` the subscriptions, `old.ts` the web app's backup.
+- `src/` is the page: `read.ts` reads a notification (and learns a sentence it is shown once), `work.ts` files payments, `figures.ts` has the sums, `periods.ts` sets one day, week, month or year beside another, `patterns.ts` the if-then rules, `subs.ts` the subscriptions, `old.ts` the web app's backup.
 - `android/` is the shell around it, in plain Java: it keeps the notifications, runs the page unseen when one comes in, and draws the widgets.
 
 ING and Google Wallet both tell of a payment made with the phone. `put` in `work.ts` joins the two, so it is counted once; the owner can part them again.

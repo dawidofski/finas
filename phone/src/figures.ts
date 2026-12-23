@@ -28,6 +28,41 @@ export function spentByDay(s: State): Map<string, number> {
 export const PAYDAY = 25
 export const incomeMonth = (p: Payment): string => p.month ?? (Number(p.at.slice(8, 10)) >= PAYDAY ? addMonths(monthOf(p.at), 1) : monthOf(p.at))
 
+const PER_DAY = { day: 1, week: 1 / 7, month: 12 / 365.25, year: 1 / 365.25 } as const
+/** Days the app must have seen before what a category usually costs can stand in for its budget. */
+export const USUAL_DAYS = 28
+export const tiltOf = (g: State['goal']): number => (g.wd > 0 ? Math.min(20, g.we / g.wd) : g.we > 0 ? 20 : 1)
+/**
+ * The daily goal the budgets come to. Fixed costs are outside it. A category without a budget is counted at what it usually costs,
+ * over the eight weeks before this month so that the goal does not drift from day to day; when that is not known yet there is no
+ * goal to give, and `missing` names what still needs a budget. Null: no everyday category has a budget.
+ */
+export function budgetGoal(s: State, today: string): { goal: State['goal'] | null; week: number; missing: string[]; usual: { name: string; week: number }[] } | null {
+  const own = s.cats.filter((c) => !c.fixed), without = own.filter((c) => c.budget === null)
+  if (own.length === without.length) return null
+  let perDay = own.reduce((n, c) => n + (c.budget ?? 0) * PER_DAY[c.per ?? 'month'], 0)
+  const usual: { name: string; week: number }[] = []
+  if (without.length > 0) {
+    const first = `${monthOf(today)}-01`, seen: string[] = []
+    for (let d = addDays(first, -56); d < first; d = addDays(d, 1)) if (known(s, d)) seen.push(d)
+    if (seen.length < USUAL_DAYS) return { goal: null, week: 0, missing: without.map((c) => c.name), usual }
+    const days = new Set(seen)
+    for (const c of without) {
+      const v = -sum(s.pays.filter((p) => p.cat === c.id && isDaily(s, p) && days.has(day(p)))) / seen.length
+      perDay += v
+      if (v > 0) usual.push({ name: c.name, week: Math.round(v * 7) })
+    }
+  }
+  const week = perDay * 7, wd = Math.round(week / (5 + 2 * (s.tilt ?? tiltOf(s.goal))) / 100) * 100
+  return { goal: { wd, we: Math.max(0, Math.round((week - 5 * wd) / 200) * 100) }, week: Math.round(week), missing: [], usual }
+}
+/** Puts the goal in step with the budgets, if the owner lets it follow them. */
+export function followBudgets(s: State, today: string): State {
+  const goal = s.follow ? budgetGoal(s, today)?.goal ?? null : null
+  if (!goal || (goal.wd === s.goal.wd && goal.we === s.goal.we)) return s
+  return { ...s, goal, tilt: s.tilt ?? tiltOf(s.goal) }
+}
+
 export interface Month {
   month: string
   /** What came in for it, or null when nothing has yet. */
