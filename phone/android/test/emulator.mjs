@@ -30,7 +30,7 @@ const press = (t) => page(`(()=>{const e=[...document.querySelectorAll('button,a
 const words = () => page('document.body.innerText')
 /** Taps something outside the page, by the words on it. */
 async function tap(re) {
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 5; i++) {
     sh('uiautomator dump /sdcard/u.xml > /dev/null 2>&1 || true')
     const x = sh('cat /sdcard/u.xml'), n = [...x.matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((v) => re.test(/ text="([^"]*)"/.exec(v)?.[1] ?? '') || re.test(/content-desc="([^"]*)"/.exec(v)?.[1] ?? ''))
     if (n) { const [, a, b, c, d] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n).map(Number); sh(`input tap ${(a + c) / 2} ${(b + d) / 2}`); return true }
@@ -62,11 +62,13 @@ try {
   let pressed = false
   for (let i = 0; i < 4 && !pressed; i++) {
     sh('cmd statusbar expand-notifications'); await wait(5000); await shot('2-shade'); pressed = await tap(/^income$/i)
-    if (!pressed) { await tap(/^(expand|35|15,00.*came in)$/i); await wait(2000); pressed = await tap(/^income$/i); sh('cmd statusbar collapse'); await wait(1500) }
+    for (let k = 0; k < 2 && !pressed; k++) { await tap(/^expand$/i); await wait(2000); pressed = await tap(/^income$/i) }
+    if (!pressed) { sh('cmd statusbar collapse'); await wait(1500) }
   }
   ok('the notification has a button to answer with', pressed)
   await until('an answer on the notification is remembered', () => state().pays.some((p) => p.is === 'income' && p.cents === 1500))
   sh('cmd statusbar collapse')
+  ok('only one of them says what is left today', (tells().match(/left today/g) ?? []).length > 0 && tells().split('pkg=').filter((r) => /left today/.test(r)).length === 1)
 
   post('one', 'Compra', 'Compra de 12,50 € en SUPER PLAZA'); await wait(4000); ok('shown again, not counted again', state().pays.length === 3)
   post('odd', 'ING', 'Movimiento 14,20 € KIOSCO UNO, tarjeta *1234')

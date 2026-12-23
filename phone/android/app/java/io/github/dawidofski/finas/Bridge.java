@@ -22,6 +22,7 @@ import org.json.JSONObject;
 
 /** What the page can ask of the phone. phone/src/bridge.ts has the other end. Android calls these off the main thread. */
 public final class Bridge {
+    private static final String TODAY = "today";
     private final Context c;
     private final Main main;
     private final Runnable done;
@@ -63,7 +64,9 @@ public final class Bridge {
         JSONObject t = new JSONObject(json);
         NotificationManager m = c.getSystemService(NotificationManager.class);
         m.createNotificationChannel(new NotificationChannel("payments", c.getString(R.string.channel), NotificationManager.IMPORTANCE_DEFAULT));
-        String id = t.getString("id"), body = t.getString("body");
+        // Only one says what is left today: an earlier amount beside it would be wrong. What it asked is still asked in the app.
+        String id = t.getBoolean("tile") ? TODAY : t.getString("id"), body = t.getString("body");
+        if (t.getBoolean("tile")) prefs(c).edit().putString(TODAY, t.getString("id")).apply();
         Notification.Builder b = new Notification.Builder(c, "payments").setSmallIcon(R.drawable.flower).setColor(0xff1d3e9e).setContentTitle(t.getString("title")).setContentText(body)
             .setStyle(new Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(open(c, t.getString("open"))).setVisibility(Notification.VISIBILITY_PRIVATE);
         if (t.getBoolean("tile")) b.setLargeIcon(Widget.tile(c));
@@ -77,7 +80,9 @@ public final class Bridge {
         m.notify(id, 1, b.build());
     }
 
-    @JavascriptInterface public void untell(String id) { c.getSystemService(NotificationManager.class).cancel(id, 1); }
+    @JavascriptInterface public void untell(String id) {
+        c.getSystemService(NotificationManager.class).cancel(id.equals(prefs(c).getString(TODAY, "")) ? TODAY : id, 1);
+    }
 
     static PendingIntent open(Context c, String where) {
         return PendingIntent.getActivity(c, 0, new Intent(c, Main.class).setData(Uri.fromParts("open", where, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
