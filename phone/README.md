@@ -1,0 +1,14 @@
+# Finance for Android
+
+One app that reads the ING app's notifications and does everything else on the phone: a goal for each day, what that does to savings, budgets, payments with filters, subscriptions, patterns, and three home-screen widgets. It takes no statements. It asks Android for no internet permission, so it cannot send anything anywhere.
+
+- `src/` is the page: `read.ts` reads a notification (and learns a sentence it is shown once), `work.ts` files payments, `figures.ts` has the sums, `patterns.ts` the if-then rules, `subs.ts` the subscriptions, `old.ts` the web app's backup.
+- `android/` is the shell around it, in plain Java: it keeps the notifications, runs the page unseen when one comes in, and draws the widgets.
+
+Money is whole cents. A day the app could not read counts as unknown, never as a day without spending. Money in is income only once the bank's words say so or the owner does.
+
+    npx vitest run phone/src
+    npx vite build -c phone/vite.config.ts
+    bash phone/android/build.sh out.apk        # needs the Android SDK and JDK 17
+
+GitHub Actions (`phone.yml`) builds an unsigned apk and runs it in an emulator, with Android's shell standing in for the bank. It is signed on the owner's own computer; the key is never in the repository. All sentences, names and amounts in the tests are invented: ING's real wording has not been seen yet.
