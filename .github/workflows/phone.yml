@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - name: Type check, test, build the page
@@ -31,7 +31,7 @@ jobs:
           cp $ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar out/
           keytool -genkeypair -keystore /tmp/k -storepass testtest -alias t -keyalg RSA -dname CN=test
           for f in app test; do $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks /tmp/k --ks-pass pass:testtest /tmp/$f.apk; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: finance, path: out }
       - name: Test in an emulator
         run: |
@@ -48,5 +48,5 @@ jobs:
           sleep 10
           timeout 600 node phone/android/test/emulator.mjs /tmp/app.apk /tmp/test.apk shots
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: test, path: shots }

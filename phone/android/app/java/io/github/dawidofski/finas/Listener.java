@@ -4,6 +4,8 @@ import android.app.Notification;
 import android.content.ComponentName;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -13,6 +15,7 @@ public final class Listener extends NotificationListenerService {
     private static volatile boolean connected;
 
     static boolean allowed(Context c) {
+        if (connected) return true;
         String on = Settings.Secure.getString(c.getContentResolver(), "enabled_notification_listeners");
         if (on != null) for (String one : on.split(":")) if (new ComponentName(c, Listener.class).equals(ComponentName.unflattenFromString(one))) return true;
         return false;
@@ -29,13 +32,22 @@ public final class Listener extends NotificationListenerService {
         StatusBarNotification[] shown = getActiveNotifications();
         if (shown != null) for (StatusBarNotification s : shown) keep(s);
         Wake.plan(this);
-        Engine.run(this, null);
-        if (Main.shown != null) Main.shown.say("status", "");
+        look();
     }
 
     @Override public void onListenerDisconnected() {
         connected = false;
-        Engine.run(this, null);
+        look();
+    }
+
+    /** Now, and once more: Android writes down that access was given or taken a moment after it acts on it. */
+    private void look() {
+        Context c = getApplicationContext();
+        Engine.run(c, null);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            Widget.all(c);
+            Engine.run(c, null);
+        }, 2_000);
     }
 
     @Override public void onNotificationPosted(StatusBarNotification s) {
