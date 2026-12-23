@@ -46,7 +46,7 @@ try {
   ok('no internet permission', !sh(`dumpsys package ${me}`).includes('android.permission.INTERNET'))
   // What the first version left on the phone: its notifications, in a table without the column that says who sent them.
   sh(`run-as ${me} mkdir -p databases`)
-  sh(`run-as ${me} sqlite3 databases/notices "CREATE TABLE notice (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, ms INTEGER NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL); CREATE TABLE tap (n INTEGER PRIMARY KEY AUTOINCREMENT, what TEXT NOT NULL); INSERT INTO notice VALUES (1,'v1',1766000000000,'Aviso','Hola'); PRAGMA user_version=1;"`)
+  sh(`run-as ${me} sqlite3 databases/notices "CREATE TABLE notice (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, ms INTEGER NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL); CREATE TABLE tap (n INTEGER PRIMARY KEY AUTOINCREMENT, what TEXT NOT NULL); INSERT INTO notice VALUES (1,'v1',${Date.now() - 864e5},'Aviso','Hola'); PRAGMA user_version=1;"`)
   sh(`pm grant ${me}.test android.permission.POST_NOTIFICATIONS`); sh(`pm grant ${me} android.permission.POST_NOTIFICATIONS`); adb('logcat', '-c')
 
   launch(); await until('the page opens from inside the app', async () => (await words()).includes('Start counting'))

@@ -36,4 +36,4 @@ label.field{display:block;margin-top:18px}label.field span{display:block;margin-
 .band .main{background:var(--glaze);color:var(--cobalt)}[data-dark] .band .main{background:#eef2fb;color:#243a7d}
 .sw{padding:0;position:relative}.sw:before{content:'';position:absolute;inset:-9px 0}
 .answer{display:flex;gap:30px}
-.find{display:grid;gap:10px;margin-bottom:16px}.pair{display:grid;grid-template-columns:64px 1fr 32px 1fr;gap:8px;align-items:center}.pair span{font-weight:600}.pair span:nth-of-type(2){text-align:center}.pair input{min-width:0;padding:0 8px}.pair input[type=date]{font-size:15px}[data-dark] input[type=date]{color-scheme:dark}
+.find{display:grid;gap:10px;margin-bottom:16px}.pair{display:grid;grid-template-columns:64px 1fr 32px 1fr;gap:8px;align-items:center}.pair span{font-weight:600}.pair span:last-of-type{text-align:center}.pair.dates{grid-template-columns:1fr 20px 1fr}.pair input{min-width:0;padding:0 8px}.pair input[type=date]{font-size:15px}[data-dark] input[type=date]{color-scheme:dark}
