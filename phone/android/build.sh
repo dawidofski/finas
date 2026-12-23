@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Builds an UNSIGNED apk with the Android SDK's own tools. Run "npx vite build -c phone/vite.config.ts" first.
 # usage: build.sh <out.apk>                          the app
-#        build.sh <out.apk> <bank package> <out test.apk>  a debuggable build that reads another package, and the widget pictures
+#        build.sh <out.apk> <bank package> <out test.apk>  a debuggable build that reads another package, takes the test app for Google Wallet, and the widget pictures
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); out=$1; bank=${2:-}; test=${3:-}
 tools=$ANDROID_HOME/build-tools/35.0.0; jar=$ANDROID_HOME/platforms/android-35/android.jar
 work=$(mktemp -d); cp -r "$here/app" "$work/src"; mkdir -p "$work/assets"
 cp -r "$here/../dist" "$work/assets/page"; node "$here/fonts.mjs" "$work/assets/fonts"
 debug=()
-if [ -n "$bank" ]; then sed -i "s/www\.ingdirect\.nativeframe/$bank/" "$work/src/res/values/strings.xml" "$work/src/AndroidManifest.xml"; debug=(--debug-mode); fi
+if [ -n "$bank" ]; then sed -i "s/www\.ingdirect\.nativeframe/$bank/;s/com\.google\.android\.apps\.walletnfcrel/io.github.dawidofski.finas.test/" "$work/src/res/values/strings.xml" "$work/src/AndroidManifest.xml"; debug=(--debug-mode); fi
 code() { # <source dir> <apk> <classpath>
   local d; d=$(mktemp -d); mkdir -p "$d/classes" "$d/dex"
   find "$1" "${4:-$1}" -name '*.java' | sort -u > "$d/list"

@@ -49,14 +49,32 @@ public final class Bridge {
         Widget.all(c);
     }
 
-    @JavascriptInterface public String status() throws JSONException {
-        boolean bank = true;
+    /** Whether Google Wallet is read too. The page keeps the choice; this is so that the listener knows it. */
+    @JavascriptInterface public void wallet(boolean on) {
+        if (prefs(c).getBoolean("wallet", false) == on) return;
+        prefs(c).edit().putBoolean("wallet", on).commit();
+        if (on) Listener.again();
+    }
+
+    private String version() {
         try {
-            c.getPackageManager().getPackageInfo(c.getString(R.string.bank_package), 0);
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
         } catch (PackageManager.NameNotFoundException e) {
-            bank = false;
+            return "";
         }
-        return new JSONObject().put("access", Listener.allowed(c)).put("bank", bank).put("tell", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
+    }
+
+    private boolean has(int app) {
+        try {
+            c.getPackageManager().getPackageInfo(c.getString(app), 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    @JavascriptInterface public String status() throws JSONException {
+        return new JSONObject().put("access", Listener.allowed(c)).put("bank", has(R.string.bank_package)).put("wallet", has(R.string.wallet_package)).put("version", version()).put("tell", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
             .put("now", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT).format(new Date())).toString();
     }
 

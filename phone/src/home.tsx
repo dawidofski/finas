@@ -62,7 +62,7 @@ export function Home({ s, today, go }: Screen) {
     <>
       <div className="top"><p><b>{weekday(today)} {date(today)}</b></p><Gear go={go} /></div>
       {!st.access && <div className="note"><b>It cannot read your notifications</b><p className="sm">Payments are not being counted. Turn reading back on.</p><button onClick={() => phone.ask('access')}>Open the setting</button></div>}
-      {s.unread.length > 0 && <div className="note"><b>ING sent {s.unread.length === 1 ? 'a sentence' : `${s.unread.length} sentences`} I do not know</b><p className="sm">Explain it once and the next one is read by itself. Until then it is not counted.</p><button onClick={() => go(`teach/${encodeURIComponent(s.unread[0]!.id)}`)}>Explain it</button></div>}
+      {s.unread.length > 0 && <div className="note"><b>{s.unread.every((u) => u.from) ? 'Google Wallet' : s.unread.some((u) => u.from) ? 'ING and Google Wallet' : 'ING'} sent {s.unread.length === 1 ? 'a sentence' : `${s.unread.length} sentences`} I do not know</b><p className="sm">Explain it once and the next one is read by itself. Until then it is not counted.</p><button onClick={() => go(`teach/${encodeURIComponent(s.unread[0]!.id)}`)}>Explain it</button></div>}
       <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}><div style={{ flex: 'none', lineHeight: 0 }}><Tile weekend={weekend(today)} left={g > 0 ? left / g : 0} size={132} /></div>
         <div><p><Num size={left >= 100000 ? 36 : 44}><Money s={s} cents={Math.abs(left)} /></Num></p><p style={{ marginTop: 6 }}>{left >= 0 ? 'left for today' : 'over today'}</p><p className="soft sm" style={{ marginTop: 8 }}><Money s={s} cents={v} /> spent of {eur(g, true)}</p></div></div>
       <p className="soft sm" style={{ marginTop: 12 }}>{left < 0 ? 'Tomorrow starts fresh.' : n > 0 ? `Stay under and it is ${n + 1} days in a row.` : 'Stay under today to start a row.'}
@@ -76,7 +76,7 @@ export function Home({ s, today, go }: Screen) {
           {c.budget !== null && <div className="bar" style={{ ['--c' as string]: `var(--${c.color})`, marginTop: 6 }}><i style={{ width: `${Math.min(100, c.budget > 0 ? (v / c.budget) * 100 : 100)}%` }} />{!c.fixed && <b style={{ left: `${pace * 100}%` }} />}</div>}</div>)}
         {budgets.some((b) => b.c.budget !== null && !b.c.fixed) ? <p className="soft sm">The line marks today. Left of it, you are on pace.</p> : <button className="link" onClick={() => go('cats')}>Set budgets</button>}</div>
       <div className="row"><h2>Just in</h2>{asking > 0 && <span className="sm soft">{asking} to answer</span>}</div>
-      {newest.length === 0 && <p className="soft">Nothing yet. The next ING notification shows up here.</p>}
+      {newest.length === 0 && <p className="soft">Nothing yet. The next notification of a payment shows up here.</p>}
       {newest.map((p) => <div key={p.id}><Row s={s} p={p} go={go} />
         {p.sure !== undefined && p.cat !== null && isDaily(s, p) && <div className="row" style={{ alignItems: 'center' }}><p className="sm">Filed by itself, {p.sure}% sure.</p><span className="answer"><button className="link" onClick={() => { save((x) => apply(x, `cat|${p.id}|${p.cat}`, today)); phone.untell(p.id) }}>Right</button><button className="link" onClick={() => go(`payment/${encodeURIComponent(p.id)}`)}>Change</button></span></div>}</div>)}
       <button className="link" onClick={() => go('cash')}>Add a cash payment</button>
@@ -131,7 +131,7 @@ export function Setup({ s, today, go }: Screen) {
       <p>It reads what ING tells you and keeps count. Everything stays on this phone: the app has no internet access.</p>
       <h2>1. Let it read ING's notifications</h2>
       {st.access ? <p><b>Done.</b> {st.bank ? 'The ING app is on this phone.' : 'The ING app was not found on this phone.'}</p> : <>
-        <p className="soft sm">Android shows a list. Turn on Finance. Notifications of every app but ING are dropped unread.</p><button className="main" style={{ marginTop: 12 }} onClick={() => phone.ask('access')}>Open the setting</button>
+        <p className="soft sm">Android shows a list. Turn on Finance. Notifications of every app but ING are dropped unread. Google Wallet can be added later in Settings.</p><button className="main" style={{ marginTop: 12 }} onClick={() => phone.ask('access')}>Open the setting</button>
         <p className="soft sm" style={{ marginTop: 14 }}>If Android refuses: open App info, tap the three dots at the top, then "Allow restricted settings", and try again.</p><button className="link" onClick={() => phone.ask('info')}>App info</button></>}
       <h2>2. What would you like to spend?</h2><Sliders s={s} today={today} goal={goal} set={set} /><p className="soft sm" style={{ marginTop: 14 }}>That is {eur(5 * goal.wd + 2 * goal.we, true)} a week. Rent, bills and subscriptions are counted apart.</p>
       <button className="main" style={{ width: '100%', marginTop: 24 }} disabled={!st.access} onClick={start}>Start counting</button>

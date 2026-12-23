@@ -8,6 +8,7 @@ const raw = (...a) => execFileSync('adb', ['exec-out', ...a], { maxBuffer: 5e7 }
 const shot = async (n) => { await wait(1500); writeFileSync(`${out}/${n}.png`, raw('screencap', '-p')) }
 const state = () => { const t = sh(`run-as ${me} cat files/state.json 2>/dev/null || true`); return t.startsWith('{') ? JSON.parse(t) : null }
 const post = (id, title, text) => sh(`cmd notification post -S bigtext -t '${title}' '${id}' '${text}' > /dev/null`)
+const wallet = (title, text) => sh(`am broadcast -f 32 -n ${me}.test/${me}.Wallet --es title '${title}' --es text '${text}' > /dev/null`)
 const fail = (m) => { throw new Error(m) }
 const ok = (m, b) => { if (!b) fail(m); console.log('ok   ' + m) }
 const until = async (m, f, s = 25) => { let last; for (let i = 0; i < s * 2; i++) { try { last = await f(); if (last) { console.log('ok   ' + m); return last } } catch (e) { last = e } await wait(500) } fail(`${m} (${last})`) }
@@ -43,7 +44,10 @@ const launch = () => sh(`am start -W -n ${me}/.Main > /dev/null`), home = () => 
 try {
   adb('install', '-r', app); adb('install', '-r', test)
   ok('no internet permission', !sh(`dumpsys package ${me}`).includes('android.permission.INTERNET'))
-  sh(`pm grant ${me} android.permission.POST_NOTIFICATIONS`); adb('logcat', '-c')
+  // What the first version left on the phone: its notifications, in a table without the column that says who sent them.
+  sh(`run-as ${me} mkdir -p databases`)
+  sh(`run-as ${me} sqlite3 databases/notices "CREATE TABLE notice (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, ms INTEGER NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL); CREATE TABLE tap (n INTEGER PRIMARY KEY AUTOINCREMENT, what TEXT NOT NULL); INSERT INTO notice VALUES (1,'v1',1766000000000,'Aviso','Hola'); PRAGMA user_version=1;"`)
+  sh(`pm grant ${me}.test android.permission.POST_NOTIFICATIONS`); sh(`pm grant ${me} android.permission.POST_NOTIFICATIONS`); adb('logcat', '-c')
 
   launch(); await until('the page opens from inside the app', async () => (await words()).includes('Start counting'))
   ok('its fonts load', await page('document.fonts.ready.then(()=>document.fonts.check("16px Asap")&&[...document.fonts].some(f=>f.status==="loaded"))'))
@@ -79,6 +83,14 @@ try {
   home(); post('odd2', 'ING', 'Movimiento 3,00 € OTRO SITIO, tarjeta *9999')
   await until('and read by itself after that', () => state().pays.some((p) => p.name === 'OTRO SITIO' && p.cents === -300))
 
+  ok('what the first version kept is still there', JSON.parse(await (launch(), wait(1500).then(() => page('Phone.notices(0)')))).some((x) => x.id === 'v1' && x.src === 'ing'))
+  const before1 = state().pays.length; wallet('Tienda Lejos', '€6.60 with Visa ••1234'); await wait(4000); ok('Google Wallet is dropped unread until it is switched on', state().pays.length === before1 && !(await page('Phone.notices(0)')).includes('Lejos'))
+  await page('location.hash="sources"'); await wait(500); await page(`document.querySelector('[aria-label="Read Google Wallet too"]').click()`)
+  await until('switched on, what is in the shade is read', () => state().wallet && state().pays.some((p) => p.name === 'Tienda Lejos' && p.cents === -660 && p.from === 'wallet')); await shot('4-settings')
+  home(); wallet('Super Plaza', '€8.40 with Visa ••1234'); await until('a Wallet payment is read with the app closed', () => state().pays.some((p) => p.cents === -840))
+  post('both', 'Compra', 'Compra de 8,40 € en SUPER PLAZA MADRID'); await until('the same one from the bank is joined to it', () => state().pays.filter((p) => p.cents === -840).length === 1 && state().pays.some((p) => p.cents === -840 && p.twin))
+  launch(); await page('location.hash="sources"'); await wait(500); await press('Update app'); await wait(4000)
+  ok('Update app opens the browser on the download', /github\.com\/dawidofski\/finas/.test(sh('dumpsys activity activities')) && !/ResumedActivity.*finas\/\.Main/.test(sh('dumpsys activity activities')))
   launch(); await page('location.hash="backup"'); await wait(500)
   await page(`(async()=>{const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}))};for(const e of document.querySelectorAll('input[type=password]'))set(e,'invented words for a test')})()`)
   await press('Save to a file'); await wait(4000); ok('Android asks where to save', await tap(/^save$/i))

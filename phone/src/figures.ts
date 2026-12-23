@@ -1,5 +1,5 @@
 import { addDays, addMonths, daysBetween } from '../../src/lib/dates'
-import { day, hour, type Payment, type State } from './model'
+import { day, hour, type Payment, type State, recurs } from './model'
 import { subscriptions } from './subs'
 
 export const weekend = (iso: string): boolean => { const d = new Date(`${iso}T00:00:00Z`).getUTCDay(); return d === 0 || d === 6 }
@@ -14,7 +14,7 @@ export function daysOf(month: string): string[] {
 export const known = (s: State, iso: string): boolean => s.cover.some((c) => c.from <= iso && (c.to === null || iso <= c.to))
 
 /** Money spent on ordinary days: the daily goal is about this. Bills and confirmed subscriptions are not; they are fixed costs. */
-export const isFixed = (s: State, p: Payment): boolean => s.subs[p.key] === 'yes' || s.cats.some((c) => c.id === p.cat && c.fixed)
+export const isFixed = (s: State, p: Payment): boolean => recurs(s, p.key) || s.cats.some((c) => c.id === p.cat && c.fixed)
 export const isDaily = (s: State, p: Payment): boolean => p.is === 'spend' && !isFixed(s, p)
 const sum = (l: Payment[]): number => l.reduce((n, p) => n + p.cents, 0)
 

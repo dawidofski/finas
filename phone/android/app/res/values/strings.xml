@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Finance</string>
-    <!-- The one app whose notifications are read: ING España. The test build puts another here. -->
+    <!-- The bank's app, whose notifications are read: ING España. The test build puts another here. -->
     <string name="bank_package" translatable="false">www.ingdirect.nativeframe</string>
+    <!-- Read only when the owner switches it on: Google Wallet. -->
+    <string name="wallet_package" translatable="false">com.google.android.apps.walletnfcrel</string>
+    <string name="update_url" translatable="false">https://github.com/dawidofski/finas/releases/latest/download/Finance.apk</string>
     <string name="wide">Today and the week</string>
     <string name="small">Today</string>
     <string name="row">One row, with cash</string>

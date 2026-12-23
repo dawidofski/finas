@@ -7,7 +7,7 @@ import { addOld, putBack, readOld } from './old'
 import { chance, patterns } from './patterns'
 import { read, teach } from './read'
 import { subscriptions } from './subs'
-import { apply, morning, readAgain, setCategory, setIs, take, tellPayment, watch, widgetOf, type Notice } from './work'
+import { apply, morning, readAgain, setCategory, setIs, split, take, tellPayment, unreadAgain, watch, widgetOf, type Notice } from './work'
 
 // Every name, amount and sentence here is invented.
 const T = '2026-12-23'
@@ -141,7 +141,44 @@ describe('the sums', () => {
   })
 })
 
+describe('Google Wallet beside ING', () => {
+  const wallet = (title: string, text: string, at = `${T} 13:29`): Notice => ({ ...notice(text, at, title), src: 'wallet' })
+  it('reads its payments however the amount is written, and leaves tickets and refusals alone', () => {
+    const r = (t: string, x: string): unknown => { const y = read(t, x, [], 'wallet'); return y.kind === 'payment' ? [y.cents, y.name] : y.kind }
+    expect([r('Super Plaza', '€20.76 with Visa •••• 1234'), r('Bar 3 Hermanos', '20,76 € con Mastercard ••1234'), r('X', '€1,234.50 with Visa ••1234'), r('X', '1.234,50\u00a0€ con Visa ••1234')]).toEqual([[-2076, 'Super Plaza'], [-2076, 'Bar 3 Hermanos'], [-123450, 'X'], [-123450, 'X']])
+    expect([r('Boarding pass', 'Gate 12 at 10:30'), r('Super Plaza', 'Declined: €5.00 with Visa ••1234'), r('Super Plaza', 'Refund of €5.00 with Visa ••1234'), r('Concert', 'Ticket €30.00'), r('Payment', '€5.00 with Visa ••1234')]).toEqual(['ignore', 'ignore', 'unread', 'unread', 'unread'])
+  })
+  it('counts once what both tell, in either order, also when the names differ', () => {
+    for (const l of [[wallet('Super Plaza', '€12.50 with Visa ••1234'), notice('Compra de 12,50 € en SUPER PLAZA GRAN VIA', `${T} 15:00`)], [notice('Compra de 12,50 € en SP 0042 MADRID', `${T} 13:28`), wallet('Super Plaza', '€12.50 with Visa ••1234')]]) {
+      const a = take(fresh(), [l[0]!]), b = take(a.state, [l[1]!])
+      expect([b.state.pays.length, b.fresh.length, b.state.pays[0]!.twin !== undefined]).toEqual([1, 0, true])
+      expect(take({ ...b.state, last: 0 }, l).state.pays).toHaveLength(1)
+      const two = split(b.state, b.state.pays[0]!.id)
+      expect(two.pays.map((p) => [p.cents, p.alone])).toEqual([[-1250, true], [-1250, true]])
+    }
+  })
+  it('keeps apart two coffees, another amount, another time, and money sent to a person', () => {
+    const l = [wallet('Cafe Norte', '€1.80 with Visa ••1', `${T} 09:00`), notice('Compra de 1,80 € en CAFE NORTE', `${T} 09:00`), wallet('Cafe Norte', '€1.80 with Visa ••1', `${T} 11:00`), notice('Compra de 1,80 € en CAFE NORTE', `${T} 11:01`),
+      wallet('Otro', '€9.00 with Visa ••1', `${T} 12:00`), notice('Compra de 9,00 € en DISTINTO', `${T} 12:20`), notice('Has enviado 9,00 € a Persona Ejemplo', `${T} 12:01`, 'Bizum')]
+    expect(take(fresh(), l).state.pays.map((p) => p.cents)).toEqual([-180, -180, -900, -900, -900])
+  })
+  it('holds an answer about one spelling for the other', () => {
+    let s = take(fresh(), [wallet('Krokodil', '€7.00 with Visa ••1'), notice('Compra de 7,00 € en KROKODIL CENTRO')]).state
+    s = setCategory(s, s.pays[0]!.id, 'fun', T)
+    expect(take(s, [notice('Compra de 3,00 € en KROKODIL CENTRO', '2026-12-24 10:00')]).state.pays[1]!.cat).toBe('fun')
+  })
+  it('gives back what the other app said when a sentence was read wrong', () => {
+    const s = take(fresh(), [notice('Compra de 7,00 € en KROKODIL'), wallet('Krokodil', '€7.00 with Visa ••1')]).state, u = unreadAgain(s, s.pays[0]!.id)
+    expect([u.pays.map((p) => p.from), u.unread.length, readAgain(u).pays.length]).toEqual([['wallet'], 1, 1])
+  })
+})
+
 describe('subscriptions', () => {
+  it('takes the owner at their word on how often', () => {
+    const s = fresh({ subs: { GIMNASIA: 'year' }, pays: [pay('2026-12-10', -9000, 'Gimnasia', 'other')] })
+    expect(subscriptions(s, T).subs).toMatchObject([{ every: 'year', next: '2027-12-10', perMonth: 750 }])
+    expect(widgetOf(s, T).days.every((d) => d.spent === 0)).toBe(true)
+  })
   const app = [pay('2026-11-22', -499, 'App Ejemplo', 'fun'), pay('2026-12-22', -499, 'App Ejemplo', 'fun')]
   it('asks at the second payment, and at the first for a name it knows', () => {
     expect(subscriptions(fresh({ pays: app }), T).maybe).toMatchObject([{ name: 'App Ejemplo', cents: 499 }])

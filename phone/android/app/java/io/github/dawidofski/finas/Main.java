@@ -91,6 +91,9 @@ public final class Main extends Activity {
                 .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(this, Listener.class).flattenToString()))) go(list);
         } else if (what.equals("info")) {
             go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
+        } else if (what.equals("update")) {
+            // The browser fetches it: this app has no way onto the internet. Android then installs it over this one and keeps the data.
+            if (!go(new Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.update_url))))) say("nobrowser", "");
         } else if (what.equals("notify")) {
             if (Build.VERSION.SDK_INT < 33) return;
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED && getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()) return;

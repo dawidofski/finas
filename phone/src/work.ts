@@ -7,7 +7,7 @@ import { read } from './read'
 import { subscriptions } from './subs'
 
 /** One notification as the phone kept it. `n` only ever goes up. */
-export interface Notice { n: number; id: string; at: string; title: string; text: string }
+export interface Notice { n: number; id: string; at: string; title: string; text: string; src?: string }
 export interface Action { label: string; do: string }
 /** Something the app puts in the phone's notification shade. */
 export interface Tell { id: string; title: string; body: string; tile: boolean; open: string; actions: Action[] }
@@ -27,11 +27,44 @@ export function isOf(s: State, key: string, cents: number, words: string): Is {
   return REFUND.test(w) ? 'back' : PAY.test(w) ? 'income' : 'ask'
 }
 
-export function paymentFrom(s: State, n: { id: string; at: string; title: string; text: string }, r: { cents: number; name: string; description: string }): Payment {
+export function paymentFrom(s: State, n: { id: string; at: string; title: string; text: string; from?: 'wallet' }, r: { cents: number; name: string; description: string }): Payment {
   const key = keyOf(r.description)
   const is = isOf(s, key, r.cents, `${n.title} ${n.text}`)
   const g = is === 'spend' ? guess(s, key, `${n.title} ${r.description}`) : null
-  return { id: n.id, at: n.at.replace(' ', 'T'), cents: r.cents, name: r.name, key, cat: g?.cat ?? null, ...(g?.sure === undefined ? {} : { sure: g.sure }), is, src: 'notice', raw: [n.title, n.text] }
+  return { id: n.id, at: n.at.replace(' ', 'T'), cents: r.cents, name: r.name, key, cat: g?.cat ?? null, ...(g?.sure === undefined ? {} : { sure: g.sure }), is, src: 'notice', raw: [n.title, n.text], ...(n.from ? { from: n.from } : {}) }
+}
+
+const minutes = (at: string): number => Date.parse(`${at}:00Z`) / 60_000
+/** "Mercadona" and "MERCADONA GRAN VIA", or "McDonald's" and "MCDONALDS SOL". */
+function samePlace(a: Payment, b: Payment): boolean {
+  const l = (p: Payment): string[] => p.key.split(' ').filter((w) => w.length > 2), x = a.key.replace(/[^\p{L}\p{N}]/gu, ''), y = b.key.replace(/[^\p{L}\p{N}]/gu, '')
+  return l(a).some((w) => l(b).includes(w)) || (Math.min(x.length, y.length) > 4 && (x.startsWith(y) || y.startsWith(x)))
+}
+/**
+ * Adds a payment, unless the other app has already told of it: ING and Google Wallet both announce one tap of the phone. The same
+ * amount from the other app is the same payment within half a day at the same place, or within five minutes when the names differ.
+ */
+export function put(s: State, p: Payment): { state: State; same: boolean } {
+  const far = (q: Payment): number => Math.abs(minutes(q.at) - minutes(p.at))
+  const fits = p.cents >= 0 || p.alone || isPerson(p) ? [] : s.pays.filter((q) => q.src === 'notice' && q.from !== p.from && q.cents === p.cents && !q.twin && !q.alone && !isPerson(q) && far(q) <= (samePlace(p, q) ? 720 : 5))
+  const q = fits.sort((a, b) => Number(samePlace(p, b)) - Number(samePlace(p, a)) || far(a) - far(b))[0]
+  if (!q) return { state: { ...s, pays: [...s.pays, p] }, same: false }
+  // The two apps may spell a shop differently: what the owner said about one spelling holds for the other.
+  const here = s.places[q.key]?.cat, there = s.places[p.key]?.cat, near = samePlace(p, q)
+  const { sure, ...rest } = q
+  const joined: Payment = near && here === undefined && there !== undefined && q.is === 'spend' && (q.cat === null || sure !== undefined) ? { ...rest, cat: there, twin: p } : { ...q, twin: p }
+  const places = near && here !== undefined && there === undefined ? { ...s.places, [p.key]: { ...s.places[p.key], cat: here } } : s.places
+  return { state: { ...s, places, pays: s.pays.map((x) => (x.id === q.id ? joined : x)) }, same: true }
+}
+/** The owner says the two were different payments after all. */
+export function split(s: State, id: string): State {
+  return { ...s, pays: s.pays.flatMap((p) => { if (p.id !== id || !p.twin) return [p]; const { twin, ...rest } = p; return [{ ...rest, alone: true as const }, { ...twin, alone: true as const }] }) }
+}
+/** Back to a sentence that has to be explained. What the other app said about it stands. */
+export function unreadAgain(s: State, id: string): State {
+  const p = s.pays.find((x) => x.id === id)
+  if (!p?.raw) return s
+  return { ...s, pays: [...s.pays.filter((x) => x.id !== id), ...(p.twin ? [p.twin] : [])], unread: [...s.unread, { id, at: p.at, title: p.raw[0], text: p.raw[1], ...(p.from ? { from: p.from } : {}) }] }
 }
 
 /** Takes in what the phone has kept since last time. Returns the new state and the payments that are new in it. */
@@ -40,14 +73,16 @@ export function take(s: State, notices: readonly Notice[]): { state: State; fres
   const fresh: Payment[] = [], unread: Unread[] = []
   for (const n of [...notices].sort((a, b) => a.n - b.n)) {
     if (n.n <= state.last) continue
-    const there = state.pays.some((p) => p.id === n.id) || state.unread.some((u) => u.id === n.id)
-    const r = there ? { kind: 'ignore' as const } : read(n.title, n.text, state.taught)
+    const from = n.src === 'wallet' ? { from: 'wallet' as const } : { from: undefined }
+    const there = state.pays.some((p) => p.id === n.id || p.twin?.id === n.id) || state.unread.some((u) => u.id === n.id)
+    const r = there ? { kind: 'ignore' as const } : read(n.title, n.text, state.taught, from.from)
     state = { ...state, last: n.n }
     if (r.kind === 'payment') {
-      const p = paymentFrom(state, n, r)
-      fresh.push(p); state = { ...state, pays: [...state.pays, p] }
+      const p = paymentFrom(state, { ...n, ...from }, r), done = put(state, p)
+      if (!done.same) fresh.push(p)
+      state = done.state
     } else if (r.kind === 'unread') {
-      const u = { id: n.id, at: n.at.replace(' ', 'T'), title: n.title, text: n.text }
+      const u = { id: n.id, at: n.at.replace(' ', 'T'), title: n.title, text: n.text, ...(from.from ? { from: from.from } : {}) }
       unread.push(u); state = { ...state, unread: [...state.unread, u] }
     }
   }
@@ -67,9 +102,10 @@ export function watch(s: State, access: boolean, today: string): State {
 export function readAgain(s: State): State {
   let state = s
   for (const u of s.unread) {
-    const r = read(u.title, u.text, state.taught)
+    const r = read(u.title, u.text, state.taught, u.from)
     if (r.kind === 'unread') continue
-    state = { ...state, unread: state.unread.filter((x) => x.id !== u.id), pays: r.kind === 'payment' ? [...state.pays, paymentFrom(state, u, r)] : state.pays }
+    state = { ...state, unread: state.unread.filter((x) => x.id !== u.id) }
+    if (r.kind === 'payment') state = put(state, paymentFrom(state, u, r)).state
   }
   return state
 }
@@ -92,7 +128,7 @@ export function setCategory(s: State, id: string, cat: string, today: string): S
   const state = marked(s, p, p.cat === cat, today)
   return {
     ...state,
-    places: person ? state.places : { ...state.places, [p.key]: { ...state.places[p.key], cat } },
+    places: person ? state.places : { ...state.places, [p.key]: { ...state.places[p.key], cat }, ...(p.twin && samePlace(p, p.twin) ? { [p.twin.key]: { ...state.places[p.twin.key], cat } } : {}) },
     pays: state.pays.map((x) => {
       if (x.id !== id && (person || x.key !== p.key || x.is !== 'spend' || (x.sure === undefined && x.cat !== null && x.cat !== before))) return x
       const { sure: _, ...rest } = x

@@ -5,20 +5,22 @@ import { change, current, phone, status } from './bridge'
 import { forecast, FORECAST_DAYS, goalOf } from './figures'
 import { CATS, type Color, type State } from './model'
 import { addOld, putBack, readOld } from './old'
-import { BACKUP, backupText } from './run'
+import { BACKUP, backupText, catchUp } from './run'
 import { Icon } from './tile'
-import { Back, date, eur, save, Switch, typed, type Screen } from './ui'
+import { Back, changeState, date, eur, save, Switch, typed, type Screen } from './ui'
 
 export function Sources({ s, go }: Screen) {
-  const st = status(), [no, setNo] = useState(false)
-  useEffect(() => { const on = (e: Event): void => { if ((e as CustomEvent<[string]>).detail[0] === 'nowidget') setNo(true) }; addEventListener('phone', on); return () => removeEventListener('phone', on) }, [])
+  const st = status(), [no, setNo] = useState(false), [lost, setLost] = useState(false)
+  useEffect(() => { const on = (e: Event): void => { if ((e as CustomEvent<[string]>).detail[0] === 'nowidget') setNo(true); if ((e as CustomEvent<[string]>).detail[0] === 'nobrowser') setLost(true) }; addEventListener('phone', on); return () => removeEventListener('phone', on) }, [])
   const one = (name: string, text: string, on: boolean, tap: () => void) => <div style={{ display: 'flex', gap: 16, alignItems: 'center', padding: '14px 0' }}><div style={{ flex: 1 }}><b>{name}</b><p className="soft sm">{text}</p></div><Switch on={on} label={name} tap={tap} /></div>
   return (
     <><Back title="Settings" /><p className="soft">Nothing leaves this phone. The app has no internet access.</p>
-      {one('Read ING notifications', st.access ? 'Every other app is dropped unread.' : 'Off: payments are not being counted.', st.access, () => phone.ask('access'))}
+      {one('Read ING notifications', st.access ? `${s.wallet ? 'Only ING and Google Wallet are read.' : 'Only ING is read.'} Every other app is dropped unread.` : 'Off: payments are not being counted.', st.access, () => phone.ask('access'))}
+      {one('Read Google Wallet too', !st.wallet ? 'Google Wallet was not found on this phone.' : 'For payments with your phone. When ING tells of the same one, it is counted once.', s.wallet, () => { save((x) => ({ ...x, wallet: !x.wallet })); catchUp(); changeState.on() })}
       {one('Tell me after each payment', st.tell ? 'With what is left for today.' : 'Android does not allow it yet. Tap to change that.', s.tell && st.tell, () => { if (!st.tell) { phone.ask('notify'); if (!s.tell) save((x) => ({ ...x, tell: true })) } else save((x) => ({ ...x, tell: !x.tell })) })}
       {one('Hide amounts', 'In the widget, in notifications and in the app. Open a payment to see its amount.', s.hide, () => save((x) => ({ ...x, hide: !x.hide })))}
-      <div className="white"><button className="menu" onClick={() => phone.ask('widget')}>Put the widget on the home screen</button>{no && <p className="sm">Your home screen does not take it from here. Hold an empty spot on it, choose Widgets, then Finance.</p>}<button className="menu" onClick={() => go('goal')}>Goals and savings</button><button className="menu" onClick={() => go('cats')}>Categories and budgets</button><button className="menu" onClick={() => go('learned')}>What it has learned</button><button className="menu" onClick={() => go('backup')}>Backup, and payments from the web app</button></div></>
+      <div className="white"><button className="menu" onClick={() => phone.ask('widget')}>Put the widget on the home screen</button>{no && <p className="sm">Your home screen does not take it from here. Hold an empty spot on it, choose Widgets, then Finance.</p>}<button className="menu" onClick={() => go('goal')}>Goals and savings</button><button className="menu" onClick={() => go('cats')}>Categories and budgets</button><button className="menu" onClick={() => go('learned')}>What it has learned</button><button className="menu" onClick={() => go('backup')}>Backup, and payments from the web app</button></div>
+      <h2>Update</h2><p className="soft sm">You have version {st.version}. Your browser downloads the newest one, because this app has no internet access. Open the download and tap Update. Your payments stay.</p><button className="main" style={{ marginTop: 12 }} onClick={() => phone.ask('update')}>Update app</button>{lost && <p className="sm" style={{ marginTop: 8 }}>No browser was found on this phone.</p>}</>
   )
 }
 
@@ -35,7 +37,7 @@ export function Learned({ s, today }: Screen) {
       <h2>What today will probably cost</h2>{!f ? <p>It needs about {FORECAST_DAYS} days before it can say.</p> : s.hide ? <p>Amounts are hidden.</p> : <><svg viewBox="0 0 320 60" width="100%" role="img" aria-label={`Between ${eur(f.low, true)} and ${eur(f.high, true)}`}><rect y="16" width="320" height="18" fill="var(--pale)" /><rect x={(f.low / top) * 320} y="16" width={Math.max(4, ((f.high - f.low) / top) * 320)} height="18" fill="var(--cobalt)" /><rect x={(g / top) * 320} y="2" width="3" height="38" fill="var(--ink)" /><text x={(g / top) * 320 + 8} y="11" fontSize="13" fontWeight="700" fill="var(--ink)">goal {eur(g, true)}</text></svg><p>Between {eur(f.low, true)} and {eur(f.high, true)}. Of {f.of} days like today, {f.under} ended under your goal.</p></>}
       <h2>Things you taught it</h2>{places.length === 0 && s.taught.length === 0 && <p>Nothing yet.</p>}
       {places.map(([key, v]) => <div key={key} className="row" style={{ padding: '9px 0', alignItems: 'center' }}><div style={{ minWidth: 0 }}><b>{nameOf(key)}</b><p className="soft sm">{says(v)}</p></div><button className="link" onClick={forget(key)}>Forget</button></div>)}
-      {s.taught.map((t) => <div key={t.re} className="row" style={{ padding: '9px 0', alignItems: 'center' }}><div style={{ minWidth: 0 }}><b>A sentence from ING</b><p className="soft sm">{s.hide ? t.said.replace(/\d/g, '•') : t.said}</p></div><button className="link" onClick={() => save((z) => ({ ...z, taught: z.taught.filter((q) => q.re !== t.re) }))}>Forget</button></div>)}</>
+      {s.taught.map((t) => <div key={t.re} className="row" style={{ padding: '9px 0', alignItems: 'center' }}><div style={{ minWidth: 0 }}><b>A sentence you explained</b><p className="soft sm">{s.hide ? t.said.replace(/\d/g, '•') : t.said}</p></div><button className="link" onClick={() => save((z) => ({ ...z, taught: z.taught.filter((q) => q.re !== t.re) }))}>Forget</button></div>)}</>
   )
 }
 

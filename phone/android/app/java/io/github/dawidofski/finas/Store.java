@@ -14,7 +14,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The bank's notifications as they were, in this app's private storage. They are not interpreted here: the page does that. */
+/** The notifications of the bank and of Google Wallet as they were, in this app's private storage. They are not interpreted here: the page does that. */
 final class Store extends SQLiteOpenHelper {
     private static final long KEEP_MS = 90L * 24 * 60 * 60 * 1000;
     /** The same words again this soon are the same notification shown again, not a second payment. */
@@ -28,21 +28,23 @@ final class Store extends SQLiteOpenHelper {
     }
 
     private Store(Context context) {
-        super(context, "notices", null, 1);
+        super(context, "notices", null, 2);
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE notice (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, ms INTEGER NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE notice (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, ms INTEGER NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, src TEXT NOT NULL DEFAULT 'ing')");
         db.execSQL("CREATE TABLE tap (n INTEGER PRIMARY KEY AUTOINCREMENT, what TEXT NOT NULL)");
     }
 
-    @Override public void onUpgrade(SQLiteDatabase db, int from, int to) { }
+    @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
+        if (from < 2) db.execSQL("ALTER TABLE notice ADD COLUMN src TEXT NOT NULL DEFAULT 'ing'");
+    }
 
     /** False when it is the same one shown again. */
-    synchronized boolean add(String key, long when, long posted, String title, String text) {
+    synchronized boolean add(String key, long when, long posted, String title, String text, String src) {
         SQLiteDatabase db = getWritableDatabase();
-        try (Cursor c = db.rawQuery("SELECT 1 FROM notice WHERE title = ? AND text = ? AND abs(ms - ?) < " + REPEAT_MS,
-                new String[] {title, text, String.valueOf(posted)})) {
+        try (Cursor c = db.rawQuery("SELECT 1 FROM notice WHERE title = ? AND text = ? AND src = ? AND abs(ms - ?) < " + REPEAT_MS,
+                new String[] {title, text, src, String.valueOf(posted)})) {
             if (c.moveToFirst()) return false;
         }
         ContentValues v = new ContentValues();
@@ -50,6 +52,7 @@ final class Store extends SQLiteOpenHelper {
         v.put("ms", posted);
         v.put("title", title);
         v.put("text", text);
+        v.put("src", src);
         boolean fresh = db.insertWithOnConflict("notice", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1;
         db.delete("notice", "ms < ?", new String[] {String.valueOf(System.currentTimeMillis() - KEEP_MS)});
         return fresh;
@@ -59,9 +62,9 @@ final class Store extends SQLiteOpenHelper {
     synchronized String after(long n) {
         SimpleDateFormat day = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
         JSONArray out = new JSONArray();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT n, id, ms, title, text FROM notice WHERE n > ? ORDER BY n", new String[] {String.valueOf(n)})) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT n, id, ms, title, text, src FROM notice WHERE n > ? ORDER BY n", new String[] {String.valueOf(n)})) {
             while (c.moveToNext()) {
-                out.put(new JSONObject().put("n", c.getLong(0)).put("id", c.getString(1)).put("at", day.format(new Date(c.getLong(2)))).put("title", c.getString(3)).put("text", c.getString(4)));
+                out.put(new JSONObject().put("n", c.getLong(0)).put("id", c.getString(1)).put("at", day.format(new Date(c.getLong(2)))).put("title", c.getString(3)).put("text", c.getString(4)).put("src", c.getString(5)));
             }
         } catch (JSONException e) {
             throw new IllegalStateException(e);

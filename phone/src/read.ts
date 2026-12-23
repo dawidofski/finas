@@ -1,4 +1,5 @@
 import { centsOf, readNotice } from '../../src/notifications/read'
+import { fold } from '../../src/lib/text'
 import type { Taught } from './model'
 
 export type Read =
@@ -39,7 +40,7 @@ export function teach(title: string, text: string, amount: number | null, name: 
 }
 
 /** Reads one notification: first by what the owner has taught, then by the words the app knows. */
-export function read(title: string, text: string, taught: readonly Taught[]): Read {
+export function read(title: string, text: string, taught: readonly Taught[], from?: 'wallet'): Read {
   const whole = words(title, text).join(' ')
   for (const t of taught) {
     const m = new RegExp(t.re, 'u').exec(whole)
@@ -50,10 +51,33 @@ export function read(title: string, text: string, taught: readonly Taught[]): Re
     const name = m.groups?.name?.trim() || title.trim() || 'Payment'
     return { kind: 'payment', cents: t.way * cents, name, description: name }
   }
+  if (from === 'wallet') return readWallet(title, text)
   const r = readNotice(title, text)
   // Without a name every such payment would look like the same place. Pay needs none.
   if (r.kind === 'payment') return nameless(r.name, title, text) && r.name !== 'Nomina' && !/traspaso|cuenta naranja/i.test(`${title} ${text}`) ? { kind: 'unread' } : r
   return { kind: r.kind === 'unclear' ? 'unread' : 'ignore' }
+}
+
+const EUROS = /(?:€|\bEUR)\s?(\d[\d.,]*)|(\d[\d.,]*)\s?(?:€|EUR\b)/gi
+/** "1.234,56" and "1,234.56": Wallet writes amounts the way the phone's language does. The last separator is the cents when two digits follow it. */
+function eitherWay(t: string): number | null {
+  const d = t.replace(/[.,]+$/, ''), m = /^(\d[\d.,]*)[.,](\d{2})$/.exec(d)
+  const n = Number((m ? m[1] as string : d).replace(/[.,]/g, '')) * 100 + Number(m?.[2] ?? 0)
+  return Number.isSafeInteger(n) && n > 0 ? n : null
+}
+
+/**
+ * Google Wallet puts the shop in the title and "€20.76 with Visa •••• 1234" under it. It also tells of tickets and loyalty cards:
+ * without an amount in euros those are left alone, and anything else with an amount is put to the owner.
+ */
+function readWallet(title: string, text: string): Read {
+  const sums = [...text.matchAll(EUROS)], said = fold(`${title} ${text}`).toLowerCase(), name = title.replace(/\s+/g, ' ').trim()
+  if (sums.length === 0 && !new RegExp(EUROS).test(title)) return { kind: 'ignore' }
+  if (/\b(declined|denied|failed|not completed|rechazad[oa]|denegad[oa]|cancelad[oa]|no se ha)\b/.test(said)) return { kind: 'ignore' }
+  const cents = sums.length === 1 ? eitherWay(sums[0]?.[1] ?? sums[0]?.[2] ?? '') : null
+  const card = /\b(with|con)\s+\S/.test(fold(text).toLowerCase()) || /[•*·]{2,}\s?\d/.test(text)
+  if (cents === null || !card || name === '' || /\d\s?€|€\s?\d/.test(name) || /^(google )?(wallet|pay)$|^(payment|purchase|pago|compra)$/i.test(name) || /\b(refund(ed)?|reembolso|devolucion)\b/.test(said)) return { kind: 'unread' }
+  return { kind: 'payment', cents: -cents, name, description: `Compra EN ${name}` }
 }
 
 const nameless = (name: string, title: string, text: string): boolean =>

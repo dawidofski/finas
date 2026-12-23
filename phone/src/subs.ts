@@ -1,9 +1,9 @@
 import { addDays, daysBetween } from '../../src/lib/dates'
 import { detectRecurring } from '../../src/recurring/detect'
 import { SUBSCRIPTION } from './guess'
-import { day, sorted, type State } from './model'
+import { day, recurs, sorted, type Every, type State } from './model'
 
-export interface Sub { key: string; name: string; cents: number; every: 'week' | 'month' | 'quarter' | 'year'; last: string; next: string; was: number | null; perMonth: number }
+export interface Sub { key: string; name: string; cents: number; every: Every; last: string; next: string; was: number | null; perMonth: number }
 export interface Maybe { key: string; name: string; cents: number; dates: string[] }
 
 const EVERY = { weekly: 'week', monthly: 'month', quarterly: 'quarter', annual: 'year' } as const
@@ -38,14 +38,15 @@ export function subscriptions(s: State, today: string): { subs: Sub[]; maybe: Ma
     const gap = prev ? daysBetween(day(prev), day(last)) : 0
     const near = prev !== undefined && Math.abs(prev.cents - last.cents) <= Math.max(100, Math.round(cents / 20))
     const twice = near && list.length === 2 && ((gap >= 26 && gap <= 35) || (gap >= 350 && gap <= 380))
-    const every: Sub['every'] = d ? EVERY[d.frequency as keyof typeof EVERY] : gap >= 350 && gap <= 380 ? 'year' : 'month'
+    const said = s.subs[key]
+    const every: Every = said !== undefined && said !== 'yes' ? said : d ? EVERY[d.frequency as keyof typeof EVERY] : gap >= 350 && gap <= 380 ? 'year' : 'month'
     const bill = s.cats.some((c) => c.id === last.cat && c.fixed)
-    if (s.subs[key] === 'yes' || (bill && (d || twice))) {
+    if (recurs(s, key) || (bill && (d || twice))) {
       const usual = Math.max(...list.slice(-3).map((p) => Number(day(p).slice(8))))
       const next = after(day(last), every, every === 'month' && usual - Number(day(last).slice(8)) <= 3 ? usual : Number(day(last).slice(8)))
       if (daysBetween(next, today) > DAYS[every] / 2 + 5) continue
       const was = prev && Math.abs(prev.cents - last.cents) >= 20 && Math.abs(prev.cents - last.cents) * 2 <= cents ? -prev.cents : null
-      ;(s.subs[key] === 'yes' ? subs : bills).push({ key, name: last.name, cents, every, last: day(last), next, was, perMonth: perMonth(cents, every) })
+      ;(recurs(s, key) ? subs : bills).push({ key, name: last.name, cents, every, last: day(last), next, was, perMonth: perMonth(cents, every) })
       continue
     }
     if (daysBetween(day(last), today) > 40 && !(every === 'year')) continue

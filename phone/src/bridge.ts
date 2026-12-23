@@ -9,6 +9,8 @@ export interface Phone {
   save(json: string, rev: number): number
   notices(after: number): string
   actions(): string
+  /** Whether Google Wallet's notifications are kept as well. */
+  wallet(on: boolean): void
   widget(json: string): void
   tell(json: string): void
   untell(id: string): void
@@ -20,7 +22,7 @@ export interface Phone {
   openFile(): void
   done(): void
 }
-export interface Status { access: boolean; bank: boolean; tell: boolean; widget: boolean; now: string }
+export interface Status { access: boolean; bank: boolean; wallet: boolean; version: string; tell: boolean; widget: boolean; now: string }
 declare global { interface Window { Phone?: Phone; onPhone?: (what: string, data?: string) => void } }
 
 /** In a browser, for working on the screens: the same calls, kept in this tab only. */
@@ -35,8 +37,8 @@ function pretend(): Phone {
   return {
     load: () => kept, rev: () => rev, save: (j, r) => { if (r !== rev) return -1; kept = j; return ++rev },
     notices: (after) => JSON.stringify((p.notices ?? []).filter((n) => n.n > after)), actions: () => '[]',
-    widget: (j) => { p.widget = JSON.parse(j) }, tell: (j) => { (p.told ??= []).push(JSON.parse(j) as Tell) }, untell: () => {},
-    status: () => JSON.stringify({ access: true, bank: true, tell: true, widget: false, now, ...p.status }), ask: () => {},
+    wallet: () => {}, widget: (j) => { p.widget = JSON.parse(j) }, tell: (j) => { (p.told ??= []).push(JSON.parse(j) as Tell) }, untell: () => {},
+    status: () => JSON.stringify({ access: true, bank: true, wallet: true, version: '1.0', tell: true, widget: false, now, ...p.status }), ask: () => {},
     saveFile: (_, text) => { p.file = text }, overwrite: () => false, openFile: () => { if (p.file) window.onPhone?.('file', p.file) }, done: () => {},
   }
 }

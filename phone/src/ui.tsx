@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react'
 import { formatEur } from '../../src/lib/money'
 import { change, current, phone } from './bridge'
-import type { Payment, State } from './model'
+import { recurs, type Payment, type State } from './model'
 import { widgetOf } from './work'
 import { today } from './run'
 import { Icon } from './tile'
@@ -50,7 +50,7 @@ export function Row({ s, p, go }: { s: State; p: Payment; go: Go }) {
   const l = look(s, p)
   return (
     <button className="pay" onClick={() => go(`payment/${encodeURIComponent(p.id)}`)}><Icon of={l.icon} color={l.color} />
-      <div><p><b>{p.name}</b></p><p className="soft sm">{l.label}{p.src === 'old' ? '' : `, ${p.at.slice(11)}`}</p></div>
+      <div><p><b>{p.name}</b></p><p className="soft sm">{l.label}{p.is === 'spend' && recurs(s, p.key) ? ', recurring' : ''}{p.src === 'old' ? '' : `, ${p.at.slice(11)}`}</p></div>
       <b className="r">{s.hide ? '•••' : `${p.cents > 0 ? '+' : ''}${eur(Math.abs(p.cents))}`}</b></button>
   )
 }

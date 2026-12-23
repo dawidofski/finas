@@ -19,14 +19,21 @@ export interface Payment {
   sure?: number
   /** Income only: the month it is for, when that is not the month it arrived in. */
   month?: string
-  /** What the bank's notification said, so that it can be read again. */
+  /** What the notification said, so that it can be read again. */
   raw?: [string, string]
+  /** Who told of it, when that was not ING. */
+  from?: 'wallet'
+  /** The same payment as the other app told it. It is counted once; this is kept so the owner can say they were two. */
+  twin?: Payment
+  /** The owner said this is not the same as another payment, so it is never joined to one again. */
+  alone?: true
 }
 export interface Category { id: string; name: string; color: Color; budget: number | null; fixed: boolean }
 export type Color = 'leaf' | 'clay' | 'cobalt' | 'yolk' | 'plum' | 'slate' | 'rose' | 'teal'
-export interface Unread { id: string; at: string; title: string; text: string }
+export interface Unread { id: string; at: string; title: string; text: string; from?: 'wallet' }
 /** A sentence the owner explained once: a pattern with the amount and the name left open. way 0 means: not a payment. */
 export interface Taught { re: string; way: -1 | 0 | 1; said: string }
+export type Every = 'week' | 'month' | 'quarter' | 'year'
 export interface State {
   v: 1
   set: boolean
@@ -39,13 +46,16 @@ export interface State {
   taught: Taught[]
   /** What the owner said about a place, by key. */
   places: Record<string, { cat?: string; is?: Is }>
-  subs: Record<string, 'yes' | 'no'>
+  /** Places paid again and again. How often is the owner's word; 'yes' leaves that to be worked out from the dates. */
+  subs: Record<string, 'yes' | 'no' | Every>
   /** The stretches of days the app knows about. `to` null is still running. Days outside them are unknown, not free. `old` is the web app's. */
   cover: { from: string; to: string | null; old?: true }[]
   /** The newest notification already dealt with. */
   last: number
   /** Guesses made and guesses that were right, by Monday of the week. */
   score: Record<string, [number, number]>
+  /** Read Google Wallet's notifications as well as ING's. */
+  wallet: boolean
   hide: boolean
   tell: boolean
   told: string[]
@@ -66,9 +76,10 @@ export const CATS: Category[] = [
 
 export const empty = (): State => ({
   v: 1, set: false, goal: { wd: 2500, we: 4500 }, saved: null, target: null, cats: CATS.map((c) => ({ ...c })), pays: [], unread: [], taught: [],
-  places: {}, subs: {}, cover: [], last: 0, score: {}, hide: false, tell: true, told: [], pass: null, backedUp: null,
+  places: {}, subs: {}, cover: [], last: 0, score: {}, wallet: false, hide: false, tell: true, told: [], pass: null, backedUp: null,
 })
 
+export const recurs = (s: State, key: string): boolean => (s.subs[key] ?? 'no') !== 'no'
 export const day = (p: { at: string }): string => p.at.slice(0, 10)
 export const hour = (p: { at: string }): number => Number(p.at.slice(11, 13))
 /** Oldest first. */
