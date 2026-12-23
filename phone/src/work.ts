@@ -1,0 +1,163 @@
+import { formatEur } from '../../src/lib/money'
+import { fold } from '../../src/lib/text'
+import { goalOf, isDaily, monday, monthFacts, incomeMonth, spentByDay, unusual, weekOf, addDays, addMonths } from './figures'
+import { guess, keyOf } from './guess'
+import { day, type Is, type Payment, type State, type Unread } from './model'
+import { read } from './read'
+import { subscriptions } from './subs'
+
+/** One notification as the phone kept it. `n` only ever goes up. */
+export interface Notice { n: number; id: string; at: string; title: string; text: string }
+export interface Action { label: string; do: string }
+/** Something the app puts in the phone's notification shade. */
+export interface Tell { id: string; title: string; body: string; tile: boolean; open: string; actions: Action[] }
+
+const REFUND = /\b(DEVOLUCION|REEMBOLSO|DEVUELTO|RETROCESION)\b/
+const PAY = /\b(NOMINA|SALARIO|PENSION|PRESTACION)\b/
+const OWN = /\b(TRASPASO|CUENTA NARANJA|ENTRE TUS CUENTAS|REDONDEO)\b/
+
+/** What a payment is: what the owner said about this place, else what the bank's words make plain, else for money in: ask. */
+export function isOf(s: State, key: string, cents: number, words: string): Is {
+  const told = s.places[key]?.is
+  if (told !== undefined && (cents > 0) === (told === 'income' || told === 'back' || (told === 'own' && cents > 0))) return told
+  if (told === 'own') return 'own'
+  const w = fold(words).toUpperCase().replace(/\bCUENTA NOMINA\b/g, 'CUENTA')
+  if (OWN.test(w)) return 'own'
+  if (cents < 0) return 'spend'
+  return REFUND.test(w) ? 'back' : PAY.test(w) ? 'income' : 'ask'
+}
+
+export function paymentFrom(s: State, n: { id: string; at: string; title: string; text: string }, r: { cents: number; name: string; description: string }): Payment {
+  const key = keyOf(r.description)
+  const is = isOf(s, key, r.cents, `${n.title} ${n.text}`)
+  const g = is === 'spend' ? guess(s, key, `${n.title} ${r.description}`) : null
+  return { id: n.id, at: n.at.replace(' ', 'T'), cents: r.cents, name: r.name, key, cat: g?.cat ?? null, ...(g?.sure === undefined ? {} : { sure: g.sure }), is, src: 'notice', raw: [n.title, n.text] }
+}
+
+/** Takes in what the phone has kept since last time. Returns the new state and the payments that are new in it. */
+export function take(s: State, notices: readonly Notice[]): { state: State; fresh: Payment[]; unread: Unread[] } {
+  let state = s
+  const fresh: Payment[] = [], unread: Unread[] = []
+  for (const n of [...notices].sort((a, b) => a.n - b.n)) {
+    if (n.n <= state.last) continue
+    const there = state.pays.some((p) => p.id === n.id) || state.unread.some((u) => u.id === n.id)
+    const r = there ? { kind: 'ignore' as const } : read(n.title, n.text, state.taught)
+    state = { ...state, last: n.n }
+    if (r.kind === 'payment') {
+      const p = paymentFrom(state, n, r)
+      fresh.push(p); state = { ...state, pays: [...state.pays, p] }
+    } else if (r.kind === 'unread') {
+      const u = { id: n.id, at: n.at.replace(' ', 'T'), title: n.title, text: n.text }
+      unread.push(u); state = { ...state, unread: [...state.unread, u] }
+    }
+  }
+  return { state, fresh, unread }
+}
+
+/** While the phone does not let the app read, days are unknown. Taking them for days without spending would be a lie. */
+export function watch(s: State, access: boolean, today: string): State {
+  const open = s.cover.some((c) => c.to === null)
+  if (!s.set || open === access) return s
+  if (access) return { ...s, cover: [...s.cover, { from: today, to: null }] }
+  const until = addDays(today, -1)
+  return { ...s, cover: s.cover.flatMap((c) => (c.to !== null ? [c] : c.from <= until ? [{ ...c, to: until }] : [])) }
+}
+
+/** After the owner explained a sentence: everything waiting that it now fits is read. */
+export function readAgain(s: State): State {
+  let state = s
+  for (const u of s.unread) {
+    const r = read(u.title, u.text, state.taught)
+    if (r.kind === 'unread') continue
+    state = { ...state, unread: state.unread.filter((x) => x.id !== u.id), pays: r.kind === 'payment' ? [...state.pays, paymentFrom(state, u, r)] : state.pays }
+  }
+  return state
+}
+
+const marked = (s: State, p: Payment, right: boolean, today: string): State => {
+  if (p.sure === undefined) return s
+  const w = monday(today), [n, ok] = s.score[w] ?? [0, 0]
+  return { ...s, score: { ...s.score, [w]: [n + 1, ok + (right ? 1 : 0)] } }
+}
+
+/**
+ * The owner says what a payment is for. Every payment to the same place that they did not decide on separately follows, and so
+ * do the ones to come. A person is not a place: money sent to someone is filed one payment at a time.
+ */
+export function setCategory(s: State, id: string, cat: string, today: string): State {
+  const p = s.pays.find((x) => x.id === id)
+  if (!p) return s
+  const person = isPerson(p)
+  const before = s.places[p.key]?.cat
+  const state = marked(s, p, p.cat === cat, today)
+  return {
+    ...state,
+    places: person ? state.places : { ...state.places, [p.key]: { ...state.places[p.key], cat } },
+    pays: state.pays.map((x) => {
+      if (x.id !== id && (person || x.key !== p.key || x.is !== 'spend' || (x.sure === undefined && x.cat !== null && x.cat !== before))) return x
+      const { sure: _, ...rest } = x
+      return { ...rest, cat }
+    }),
+  }
+}
+export const isPerson = (p: Payment): boolean => /^(BIZUM|TRANSFERENCIA)\b/.test(p.key)
+
+/** The owner says what money in (or out) was. Remembered for the sender, so it is asked once. */
+export function setIs(s: State, id: string, is: Is): State {
+  const p = s.pays.find((x) => x.id === id)
+  if (!p) return s
+  return {
+    ...s, places: { ...s.places, [p.key]: { ...s.places[p.key], is } },
+    pays: s.pays.map((x) => (x.id === id || (x.key === p.key && x.is === 'ask' && x.cents > 0) ? { ...x, is } : x)),
+  }
+}
+
+export const apply = (s: State, what: string, today: string): State => {
+  const [verb = '', id = '', arg = ''] = what.split('|')
+  if (verb === 'cat') return setCategory(s, id, arg, today)
+  if (verb === 'is' && ['income', 'back', 'own', 'spend'].includes(arg)) return setIs(s, id, arg as Is)
+  if (verb === 'sub' && (arg === 'yes' || arg === 'no')) return { ...s, subs: { ...s.subs, [id]: arg } }
+  return s
+}
+
+const eur = formatEur
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+export const monthName = (m: string): string => MONTHS[Number(m.slice(5, 7)) - 1] ?? m
+
+export function leftToday(s: State, today: string): number { return goalOf(s, today) - (spentByDay(s).get(today) ?? 0) }
+export const leftText = (cents: number): string => (cents >= 0 ? `${eur(cents)} left today` : `${eur(-cents)} over today`)
+
+export function tellPayment(s: State, p: Payment, today: string): Tell {
+  const base = { id: p.id, tile: isDaily(s, p), open: `payment/${p.id}` }
+  if (p.is === 'ask') return { ...base, title: `${eur(p.cents)} came in`, body: `${p.name}. Is this income, or money paid back?`, actions: [{ label: 'Income', do: `is|${p.id}|income` }, { label: 'Paid back', do: `is|${p.id}|back` }, { label: 'My own', do: `is|${p.id}|own` }] }
+  if (p.is === 'income') {
+    const m = incomeMonth(p), f = monthFacts(s, m, today)
+    return { ...base, title: `${eur(p.cents)} came in`, body: `Counted as ${monthName(m)} income.${f.kept === null ? '' : ` With your goals you keep about ${eur(Math.round(f.kept / 100) * 100).replace(',00', '')}.`}`, actions: [{ label: 'Not income', do: `is|${p.id}|back` }] }
+  }
+  if (p.is !== 'spend') return { ...base, title: `${eur(Math.abs(p.cents))} ${p.cents > 0 ? 'came back' : 'moved'}`, body: p.name, actions: [] }
+  const odd = unusual(s, p)
+  const title = isDaily(s, p) ? leftText(leftToday(s, today)) : `${eur(-p.cents)} paid`
+  const cat = s.cats.find((c) => c.id === p.cat)
+  const said = `${p.name}, ${eur(-p.cents)}.${odd ? ` You usually pay about ${eur(odd.usual)}.` : ''}`
+  if (cat && p.sure === undefined) return { ...base, title, body: `${said} ${cat.name}.`, actions: [] }
+  const first = cat ? [{ label: 'Right', do: `cat|${p.id}|${cat.id}` }] : []
+  const usual = s.cats.filter((c) => c.id !== p.cat && !c.fixed).slice(0, cat ? 1 : 2).map((c) => ({ label: c.name, do: `cat|${p.id}|${c.id}` }))
+  return { ...base, title, body: cat ? `${said} ${cat.name}?` : `${said} What kind of place is it?`, actions: [...first, ...usual, { label: 'Other', do: `open|payment/${p.id}` }] }
+}
+
+/** Once a day: what is about to be charged, and what looks like a new subscription. Each is said a single time. */
+export function morning(s: State, today: string): { state: State; tells: Tell[] } {
+  const { subs, maybe } = subscriptions(s, today)
+  const all: Tell[] = [
+    ...subs.filter((x) => x.next === addDays(today, 1)).map((x) => ({ id: `due|${x.key}|${x.next}`, title: `${x.name} tomorrow`, body: `${eur(x.cents)}${x.every === 'year' ? ', once a year. Cancel today if you no longer want it.' : '.'}`, tile: false, open: 'subs', actions: [] })),
+    ...maybe.map((x) => ({ id: `maybe|${x.key}`, title: `Is ${x.name} a subscription?`, body: `${eur(x.cents)}, ${x.dates.length === 1 ? 'paid once so far' : `paid ${x.dates.length} times`}.`, tile: false, open: 'subs', actions: [{ label: 'Yes, keep watch', do: `sub|${x.key}|yes` }, { label: 'No', do: `sub|${x.key}|no` }] })),
+  ].filter((t) => !s.told.includes(t.id))
+  return { state: all.length === 0 ? s : { ...s, told: [...s.told, ...all.map((t) => t.id)].slice(-200) }, tells: all }
+}
+
+/** What the widget needs to draw itself, and to go on being right after midnight without the app being opened. */
+export function widgetOf(s: State, today: string): { date: string; wd: number; we: number; hide: boolean; set: boolean; last: number; days: { d: string; spent: number }[] } {
+  const spent = spentByDay(s)
+  return { date: today, wd: s.goal.wd, we: s.goal.we, hide: s.hide, set: s.set, last: s.last, days: weekOf(today).map((d) => ({ d, spent: spent.get(d) ?? 0 })) }
+}
+export { addMonths, day }

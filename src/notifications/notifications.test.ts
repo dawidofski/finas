@@ -23,6 +23,7 @@ describe('reading a notification', () => {
     ['Devolución', 'Devolución de compra de 30,00 € en ZAPATERIA', 3000, 'ZAPATERIA'],
     ['Compra', 'Compra de 5,00 € en KIOSCO. Saldo disponible: 812,33 €', -500, 'KIOSCO'],
     ['Compra', 'Compra confirmada de 8,00 € en CINE', -800, 'CINE'],
+    ['Compra', 'Compra de 6,00 € en CINE con cargo a tu Cuenta Nómina', -600, 'CINE'],
   ])('%s: %s', (title, text, cents, name) => { expect(pay(title, text)).toEqual([cents, name]) })
 
   it.each([

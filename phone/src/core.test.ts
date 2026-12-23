@@ -1,0 +1,225 @@
+import { describe, expect, it } from 'vitest'
+import { addDays } from '../../src/lib/dates'
+import { forecast, goalOf, incomeMonth, monthFacts, savedNow, streak, unusual, weekend, weekOf } from './figures'
+import { keyOf } from './guess'
+import { empty, type Payment, type State } from './model'
+import { addOld, putBack, readOld } from './old'
+import { chance, patterns } from './patterns'
+import { read, teach } from './read'
+import { subscriptions } from './subs'
+import { apply, morning, readAgain, setCategory, setIs, take, tellPayment, watch, widgetOf, type Notice } from './work'
+
+// Every name, amount and sentence here is invented.
+const T = '2026-12-23'
+let n = 0
+const notice = (text: string, at = `${T} 13:29`, title = 'Compra'): Notice => ({ n: ++n, id: `n${n}`, at, title, text })
+const pay = (at: string, cents: number, name: string, cat: string | null = null, over: Partial<Payment> = {}): Payment =>
+  ({ id: `p${++n}`, at: at.length === 10 ? `${at}T12:00` : at, cents, name, key: keyOf(name), cat, is: cents < 0 ? 'spend' : 'income', src: 'notice', ...over })
+const fresh = (over: Partial<State> = {}): State => ({ ...empty(), set: true, cover: [{ from: '2026-12-01', to: null }], ...over })
+
+describe('wording the app does not know', () => {
+  const said = 'ING te informa: movimiento 14,20 € TIENDA EJEMPLO UNO, tarjeta *1234. Saldo 800,10 €'
+  it('is kept as it is and never counted', () => {
+    const { state, fresh: f } = take(fresh(), [notice(said, `${T} 13:29`, '')])
+    expect([f.length, state.pays.length, state.unread.map((u) => u.text)]).toEqual([0, 0, [said]])
+  })
+  it('is read by itself after one explanation, with another shop, amount, card and balance', () => {
+    const { state } = take(fresh(), [notice(said, `${T} 10:00`, ''), notice('ING te informa: movimiento 1.003,00 € BAR (OTRO), tarjeta *9999. Saldo 1,00 €', `${T} 11:00`, '')])
+    const taught = teach('', said, 4, [6, 8], -1)
+    const after = readAgain({ ...state, taught: [taught] })
+    expect(after.pays.map((p) => [p.cents, p.name])).toEqual([[-1420, 'TIENDA EJEMPLO UNO'], [-100300, 'BAR (OTRO)']])
+    expect(after.unread).toEqual([])
+    expect(read('', 'Otra cosa 14,20 €', [taught]).kind).toBe('unread')
+  })
+  it('can be explained as not a payment, and that beats the words the app knows', () => {
+    const t = teach('Aviso', 'Compra de 5,00 € en KIOSCO', 3, [6, 6], 0)
+    expect(read('Aviso', 'Compra de 7,00 € en CINE', [])).toMatchObject({ kind: 'payment' })
+    expect(read('Aviso', 'Compra de 7,00 € en CINE', [t]).kind).toBe('ignore')
+  })
+  it('asks when the shop has no name, so that one answer never covers them all', () => {
+    expect(read('Compra', 'Compra de 5,00 € realizada', []).kind).toBe('unread')
+    expect(read('Nómina', 'Has recibido tu nómina de 900,00 €', [])).toMatchObject({ cents: 90000 })
+  })
+  it('survives characters that mean something in a pattern', () => {
+    const t = teach('', 'Pago (+) [x] 3,00€ a B*C.', 3, [5, 5], -1)
+    expect(read('', 'Pago (+) [x] 4,50€ a Z?Y.', [t])).toMatchObject({ cents: -450, name: 'Z?Y' })
+  })
+})
+
+describe('taking payments in', () => {
+  it('takes each notification once, whatever order and however often it is offered', () => {
+    const a = notice('Compra de 3,80 € en CAFE NORTE'), b = notice('Compra de 10,50 € en SUPER PLAZA')
+    const one = take(fresh(), [b, a]).state
+    expect(take(one, [a, b]).state).toEqual(one)
+    expect(one.pays.map((p) => p.cat)).toEqual(['out', 'food'])
+    expect(take({ ...one, last: 0 }, [a, b]).state.pays).toHaveLength(2)
+  })
+  it('learns a shop from one answer, for the past and the future, but not a person', () => {
+    let s = take(fresh(), [notice('Compra de 9,00 € en KROKODIL'), notice('Compra de 8,00 € en KROKODIL'), notice('Has enviado 20 € a Persona Ejemplo', `${T} 14:00`, 'Bizum')]).state
+    expect(s.pays.map((p) => p.cat)).toEqual([null, null, null])
+    s = setCategory(s, s.pays[0]!.id, 'fun', T)
+    s = setCategory(s, s.pays[2]!.id, 'shop', T)
+    s = take(s, [notice('Compra de 1,00 € en Krokodil'), notice('Has enviado 5 € a Persona Ejemplo', `${T} 15:00`, 'Bizum')]).state
+    expect(s.pays.map((p) => [p.cat, p.sure])).toEqual([['fun', undefined], ['fun', undefined], ['shop', undefined], ['fun', undefined], [null, undefined]])
+  })
+  it('keeps count of right and wrong guesses', () => {
+    let s = take(fresh(), [notice('Compra de 9,00 € en BAR UNO'), notice('Compra de 9,00 € en BAR DOS')]).state
+    s = apply(s, `cat|${s.pays[0]!.id}|out`, T); s = apply(s, `cat|${s.pays[1]!.id}|fun`, T)
+    expect(s.score).toEqual({ '2026-12-21': [2, 1] })
+  })
+  it('asks once whether money in is income, and pay and refunds are plain', () => {
+    let s = take(fresh(), [notice('Persona Ejemplo te ha enviado 35,00 €', `${T} 09:00`, 'Bizum recibido'), notice('Has recibido tu nómina de 1.840,00 € de Empresa Ejemplo', '2026-12-29 09:12', 'Nómina'), notice('Devolución de compra de 30,00 € en ZAPATERIA')]).state
+    expect(s.pays.map((p) => p.is)).toEqual(['ask', 'income', 'back'])
+    expect(incomeMonth(s.pays[1]!)).toBe('2027-01')
+    s = setIs(s, s.pays[0]!.id, 'back')
+    s = take(s, [notice('Persona Ejemplo te ha enviado 5,00 €', `${T} 19:00`, 'Bizum recibido')]).state
+    expect(s.pays.at(-1)!.is).toBe('back')
+    // The same person being sent money is spending, whatever was said about money coming from them.
+    s = take(s, [notice('Has enviado 20 € a Persona Ejemplo', `${T} 20:00`, 'Bizum')]).state
+    expect(s.pays.at(-1)!.is).toBe('spend')
+  })
+  it('does not take the name of the account for a salary', () => {
+    const s = take(fresh(), [notice('Compra de 6,00 € en CINE con cargo a tu Cuenta Nómina'), notice('Persona Ejemplo te ha enviado 5,00 € a tu Cuenta Nómina', `${T} 10:00`, 'Bizum recibido')]).state
+    expect(s.pays.map((p) => [p.cents, p.is])).toEqual([[-600, 'spend'], [500, 'ask']])
+  })
+  it('does not count money moved to the own savings account', () => {
+    const s = take(fresh(), [notice('Has hecho un traspaso de 200,00 € a tu Cuenta Naranja', `${T} 10:00`, 'Traspaso')]).state
+    expect([s.pays[0]?.is, widgetOf(s, T).days.every((d) => d.spent === 0)]).toEqual(['own', true])
+  })
+})
+
+describe('the sums', () => {
+  it('has separate goals and starts the week on Monday', () => {
+    const s = fresh()
+    expect(weekOf(T).map((d) => goalOf(s, d))).toEqual([2500, 2500, 2500, 2500, 2500, 4500, 4500])
+    expect(weekend('2026-12-26')).toBe(true)
+  })
+  it('works out what the month keeps from what came in, bills, and days at least at their goal', () => {
+    const s = fresh({ pays: [pay('2026-11-28', 210000, 'Nomina Empresa'), pay('2026-12-02', -80000, 'Recibo Alquiler', 'home'), pay('2026-12-05', -1000, 'Bar', 'out')] })
+    const f = monthFacts(s, '2026-12', T)
+    // 22 days known: one cost 10, the rest nothing. 23 to 31 December at their goal: 7 weekdays and 2 weekend days.
+    expect(f).toMatchObject({ income: 210000, fixed: 80000, days: 1000 + 7 * 2500 + 2 * 4500, unknown: 0 })
+    expect(f.kept).toBe(210000 - 80000 - f.days)
+    expect(monthFacts(fresh(), '2026-12', T).kept).toBeNull()
+  })
+  it('uses the lowest of the last three months until this month is paid', () => {
+    const s = fresh({ pays: [pay('2026-09-10', 150000, 'A'), pay('2026-10-10', 120000, 'A'), pay('2026-11-10', 190000, 'A')] })
+    expect(monthFacts(s, '2026-12', T)).toMatchObject({ income: null, counted: 120000 })
+  })
+  it('counts days from before it was watching at their goal, not as free', () => {
+    const f = monthFacts(fresh({ cover: [{ from: '2026-12-20', to: null }] }), '2026-12', T)
+    expect([f.unknown, f.days]).toEqual([19, f.plan - goalOf(fresh(), '2026-12-20') - 2 * 2500])
+  })
+  it('counts a row of good days only over days it knows', () => {
+    expect(streak(fresh({ cover: [{ from: '2026-12-20', to: null }] }), T)).toBe(3)
+    expect(streak(fresh({ pays: [pay('2026-12-21', -2501, 'Bar', 'out')] }), T)).toBe(1)
+  })
+  it('adds finished months to what was saved', () => {
+    const s = fresh({ cover: [{ from: '2026-11-01', to: null }], saved: { cents: 50000, month: '2026-11' }, pays: [pay('2026-11-03', 100000, 'A'), pay('2026-11-04', -30000, 'Recibo X', 'home')] })
+    expect(savedNow(s, T)).toBe(120000)
+    expect(savedNow(fresh(), T)).toBeNull()
+  })
+  it('does not call days free while it could not read', () => {
+    const off = watch(fresh(), false, '2026-12-10'), on = watch(off, true, '2026-12-14')
+    expect([off.cover, on.cover]).toEqual([[{ from: '2026-12-01', to: '2026-12-09' }], [{ from: '2026-12-01', to: '2026-12-09' }, { from: '2026-12-14', to: null }]])
+    expect([watch(on, true, T) === on, streak(on, '2026-12-15'), watch(fresh({ cover: [{ from: T, to: null }] }), false, T).cover]).toEqual([true, 1, []])
+  })
+  it('stays quiet about today until it knows enough days like it', () => {
+    const l = Array.from({ length: 30 }, (_, i) => pay(`${addDays(T, -1 - i)}T20:00`, -1000, 'Super', 'food'))
+    expect(forecast(fresh({ cover: [{ from: addDays(T, -7), to: null }], pays: l }), T, 13)).toBeNull()
+    expect(forecast(fresh({ cover: [{ from: addDays(T, -30), to: null }], pays: [...l, pay(T, -1600, 'Bar', 'out')] }), T, 13)).toMatchObject({ low: 2600, high: 2600, under: 0 })
+  })
+  it('points out a payment far above the usual', () => {
+    const l = Array.from({ length: 6 }, (_, i) => pay(`2026-12-0${i + 1}`, -1000 - i, 'Super', 'food'))
+    const big = pay('2026-12-20', -9000, 'Super', 'food')
+    expect(unusual(fresh({ pays: [...l, big] }), big)).toEqual({ usual: 1003 })
+    expect(unusual(fresh({ pays: l }), l[5]!)).toBeNull()
+  })
+})
+
+describe('subscriptions', () => {
+  const app = [pay('2026-11-22', -499, 'App Ejemplo', 'fun'), pay('2026-12-22', -499, 'App Ejemplo', 'fun')]
+  it('asks at the second payment, and at the first for a name it knows', () => {
+    expect(subscriptions(fresh({ pays: app }), T).maybe).toMatchObject([{ name: 'App Ejemplo', cents: 499 }])
+    expect(subscriptions(fresh({ pays: [pay('2026-12-20', -1299, 'NETFLIX', 'fun')] }), T).maybe).toHaveLength(1)
+    expect(subscriptions(fresh({ pays: [pay('2026-11-22', -499, 'Super', 'food'), pay('2026-12-22', -499, 'Super', 'food')] }), T).maybe).toEqual([])
+  })
+  it('watches the ones confirmed: next date, price rise, and out of the daily goal', () => {
+    const s = fresh({ subs: { [app[0]!.key]: 'yes' }, pays: [app[0]!, { ...app[1]!, cents: -599 }] })
+    expect(subscriptions(s, T)).toMatchObject({ maybe: [], subs: [{ next: '2027-01-22', cents: 599, was: 499, every: 'month' }] })
+    expect(widgetOf(s, T).days.every((d) => d.spent === 0)).toBe(true)
+    expect(subscriptions(s, '2027-03-20').subs).toEqual([])
+  })
+  it('moves a charge on the 31st to the end of a short month and back', () => {
+    const s = fresh({ subs: { X: 'yes' }, pays: [pay('2027-01-31', -100, 'X', 'fun'), pay('2027-02-28', -100, 'X', 'fun')] })
+    expect(subscriptions(s, '2027-03-01').subs[0]?.next).toBe('2027-03-31')
+  })
+  it('says each thing once', () => {
+    const one = morning(fresh({ pays: app }), T)
+    expect([one.tells.length, morning(one.state, T).tells.length]).toEqual([1, 0])
+    const s = fresh({ subs: { [app[0]!.key]: 'yes' }, pays: app })
+    expect(morning(s, '2027-01-21').tells.map((t) => t.title)).toEqual(['App Ejemplo tomorrow'])
+  })
+})
+
+describe('if this, then that', () => {
+  const build = (after: (out: boolean, i: number) => number): State => {
+    const pays: Payment[] = []
+    for (let i = 0; i < 20; i++) {
+      const fri = addDays('2026-08-07', i * 7), out = i % 2 === 0
+      if (out) pays.push(pay(`${fri}T21:00`, -2000, 'Bar', 'out'))
+      pays.push(pay(`${addDays(fri, 1)}T12:00`, -after(out, i), 'Tienda', 'shop'))
+    }
+    return fresh({ cover: [{ from: '2026-08-01', to: null }], pays })
+  }
+  it('finds what is there and gives the real difference', () => {
+    expect(patterns(build((out, i) => (out ? 6000 : 3000) + (i % 5) * 100), T).find((r) => r.id === 'friday')).toMatchObject({ diff: 3000, strength: 'strong', then: 'Saturday costs {€} more' })
+  })
+  it('says nothing about noise, or with too few days', () => {
+    expect(patterns(build((_, i) => 3000 + ((i * 7919) % 1000)), T).filter((r) => r.id === 'friday')).toEqual([])
+    expect(patterns({ ...build((o) => (o ? 6000 : 3000)), cover: [{ from: '2026-12-01', to: null }] }, T)).toEqual([])
+  })
+  it('gives the same chance every time', () => { expect(chance([1, 2, 3, 9], [2, 3, 1, 8, 4])).toBe(chance([1, 2, 3, 9], [2, 3, 1, 8, 4])) })
+  it('rarely calls pure luck strong', () => {
+    let wrong = 0, seed = 7
+    const next = (): number => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296 }
+    for (let k = 0; k < 40; k++) {
+      const pays: Payment[] = []
+      for (let d = '2026-09-01'; d < T; d = addDays(d, 1)) for (const [cat, h] of [['out', 21], ['food', 12], ['go', 9], ['out', 13]] as const) if (next() < 0.4) pays.push(pay(`${d}T${String(h).padStart(2, '0')}:00`, -Math.round(300 + next() * 3000), 'X' + cat, cat))
+      if (patterns(fresh({ cover: [{ from: '2026-09-01', to: null }], pays }), T).some((r) => r.strength === 'strong')) wrong++
+    }
+    expect(wrong).toBeLessThanOrEqual(8)
+  })
+})
+
+describe('what the phone shows', () => {
+  it('asks about a guess, a new place and money in, with at most three answers', () => {
+    const s = take(fresh(), [notice('Compra de 10,50 € en SUPER PLAZA'), notice('Compra de 3,80 € en KROKODIL'), notice('Persona Ejemplo te ha enviado 35,00 €', `${T} 13:29`, 'Bizum recibido')]).state
+    const t = s.pays.map((p) => tellPayment(s, p, T))
+    expect(t.map((x) => x.title)).toEqual(['10,70 € left today', '10,70 € left today', '35,00 € came in'].map((x) => x.replace(' €', '\u00a0€')).map((x, i) => (t[i]!.title.includes('\u00a0') ? x : x.replace('\u00a0', ' '))))
+    expect(t.map((x) => x.actions.map((a) => a.label))).toEqual([['Right', 'Eating out', 'Other'], ['Groceries', 'Eating out', 'Other'], ['Income', 'Paid back', 'My own']])
+    expect(apply(s, t[1]!.actions[0]!.do, T).pays[1]).toMatchObject({ cat: 'food' })
+  })
+})
+
+describe('coming from the web app', () => {
+  const tx = (id: string, valueDate: string, amountCents: number, description: string, sub: string | null, kind = amountCents > 0 ? 'income' : 'spend') => ({ id, valueDate, amountCents, description, kind, ingCategory: sub ? 'G' : null, ingSubcategory: sub, deletedAt: null })
+  const cat = (id: string, name: string, kind: string, isUserCreated = false) => ({ id, name, kind, isUserCreated, parentId: null, ingMappings: [`G / ${name}`] })
+  const bundle = { format: 'finance-export', schemaVersion: 1, tables: {
+    transactions: [tx('a', '2026-11-02', -1200, 'Pago en SUPER PLAZA MADRID ES', 'Supermercados y alimentación'), tx('b', '2026-11-03', -500, 'Pago en KROKODIL', 'Supermercados y alimentación'), tx('c', '2026-11-04', -9000, 'Traspaso emitido', 'Traspaso entre cuentas'), tx('d', '2026-11-28', 200000, 'Nomina EMPRESA', null), tx('e', '2026-12-10', -700, 'Pago en CINE', 'Cine')],
+    annotations: [{ transactionId: 'b', categoryId: 'mine', subcategoryId: null }],
+    categories: [cat('f', 'Supermercados y alimentación', 'essential'), cat('t', 'Traspaso entre cuentas', 'internal'), cat('k', 'Cine', 'discretionary'), cat('mine', 'Reptiles', 'discretionary', true)], settings: [{}], transfers: [] } }
+  it('brings payments with the corrections, once, and never over days the app counted itself', () => {
+    const old = readOld(bundle)
+    if (!old.ok) throw new Error(old.why)
+    expect(old.pays.map((p) => [p.cat, p.is])).toEqual([['food', 'spend'], ['mine', 'spend'], [null, 'own'], [null, 'income'], ['fun', 'spend']])
+    const s = addOld(addOld(fresh(), old), old)
+    expect([s.pays.length, s.cover, s.cats.filter((c) => c.id === 'mine').length]).toEqual([4, [{ from: '2026-11-02', to: '2026-11-30', old: true }, { from: '2026-12-01', to: null }], 1])
+    expect(take(s, [notice('Compra de 2,00 € en Super Plaza')]).state.pays.at(-1)!.key).toBe(s.pays.find((p) => p.id === 'old.a')!.key)
+  })
+  it('puts its own backup back without calling the days since then free', () => {
+    const s = putBack({ ...fresh(), last: 9 }, fresh({ pays: [pay('2026-12-10', -5, 'X')] }), '2026-12-20', T, 'p')
+    expect([s.pays.length, s.last, s.cover, streak(s, T)]).toEqual([1, 9, [{ from: '2026-12-01', to: '2026-12-20' }, { from: T, to: null }], 0])
+  })
+  it('refuses anything else', () => { expect([readOld(null).ok, readOld({ format: 'x' }).ok]).toEqual([false, false]) })
+})

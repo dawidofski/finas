@@ -1,0 +1,104 @@
+package io.github.dawidofski.finas;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.webkit.JavascriptInterface;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** What the page can ask of the phone. phone/src/bridge.ts has the other end. Android calls these off the main thread. */
+public final class Bridge {
+    private final Context c;
+    private final Main main;
+    private final Runnable done;
+
+    Bridge(Context c, Main main, Runnable done) {
+        this.c = c.getApplicationContext();
+        this.main = main;
+        this.done = done;
+    }
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("phone", Context.MODE_PRIVATE);
+    }
+
+    @JavascriptInterface public String load() { return Keep.load(c); }
+    @JavascriptInterface public int rev() { return Keep.rev(); }
+    @JavascriptInterface public int save(String json, int seen) { return Keep.save(c, json, seen); }
+    @JavascriptInterface public String notices(double after) { return Store.of(c).after((long) after); }
+    @JavascriptInterface public String actions() { return Store.of(c).taps(); }
+    @JavascriptInterface public void done() { if (done != null) done.run(); }
+
+    @JavascriptInterface public void widget(String json) {
+        prefs(c).edit().putString("widget", json).apply();
+        Widget.all(c);
+    }
+
+    @JavascriptInterface public String status() throws JSONException {
+        boolean bank = true;
+        try {
+            c.getPackageManager().getPackageInfo(c.getString(R.string.bank_package), 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            bank = false;
+        }
+        return new JSONObject().put("access", Listener.allowed(c)).put("bank", bank).put("tell", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
+            .put("now", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT).format(new Date())).toString();
+    }
+
+    @JavascriptInterface public void tell(String json) throws JSONException {
+        JSONObject t = new JSONObject(json);
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        m.createNotificationChannel(new NotificationChannel("payments", c.getString(R.string.channel), NotificationManager.IMPORTANCE_DEFAULT));
+        String id = t.getString("id"), body = t.getString("body");
+        Notification.Builder b = new Notification.Builder(c, "payments").setSmallIcon(R.drawable.flower).setColor(0xff1d3e9e).setContentTitle(t.getString("title")).setContentText(body)
+            .setStyle(new Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(open(c, t.getString("open"))).setVisibility(Notification.VISIBILITY_PRIVATE);
+        if (t.getBoolean("tile")) b.setLargeIcon(Widget.tile(c));
+        JSONArray l = t.getJSONArray("actions");
+        for (int i = 0; i < l.length(); i++) {
+            String what = l.getJSONObject(i).getString("do");
+            PendingIntent p = what.startsWith("open|") ? open(c, what.substring(5)) : PendingIntent.getBroadcast(c, 0,
+                new Intent(c, Wake.class).setAction(Wake.TAP).setData(Uri.fromParts("do", what, null)).putExtra("do", what).putExtra("id", id), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            b.addAction(new Notification.Action.Builder(null, l.getJSONObject(i).getString("label"), p).build());
+        }
+        m.notify(id, 1, b.build());
+    }
+
+    @JavascriptInterface public void untell(String id) { c.getSystemService(NotificationManager.class).cancel(id, 1); }
+
+    static PendingIntent open(Context c, String where) {
+        return PendingIntent.getActivity(c, 0, new Intent(c, Main.class).setData(Uri.fromParts("open", where, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    @JavascriptInterface public void ask(String what) { if (main != null) main.runOnUiThread(() -> main.ask(what)); }
+    @JavascriptInterface public void saveFile(String name, String text) { if (main != null) main.runOnUiThread(() -> main.saveFile(name, text)); }
+    @JavascriptInterface public void openFile() { if (main != null) main.runOnUiThread(main::openFile); }
+
+    @JavascriptInterface public boolean overwrite(String text) {
+        String uri = prefs(c).getString("backup", null);
+        return uri != null && write(c, Uri.parse(uri), text);
+    }
+
+    static boolean write(Context c, Uri to, String text) {
+        try (OutputStream out = c.getContentResolver().openOutputStream(to, "wt")) {
+            if (out == null) return false;
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+            return true;
+        } catch (IOException | RuntimeException e) { // moved, deleted, or no longer allowed
+            return false;
+        }
+    }
+}

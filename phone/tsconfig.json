@@ -1,0 +1,1 @@
+{ "extends": "../tsconfig.json", "compilerOptions": { "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.phone.tsbuildinfo", "types": ["node", "vitest/globals", "vite/client"] }, "include": ["src"], "references": [] }

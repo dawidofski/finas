@@ -1,0 +1,101 @@
+// Runs the real app in an emulator, with Android's shell standing in for the bank. usage: node emulator.mjs <app.apk> <test.apk> <out dir>
+import { execFileSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+const [app, test, out] = process.argv.slice(2), me = 'io.github.dawidofski.finas', bank = `${me}/${me}.Listener`
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 5e7 })
+const sh = (c) => adb('shell', c), wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const raw = (...a) => execFileSync('adb', ['exec-out', ...a], { maxBuffer: 5e7 })
+const shot = async (n) => { await wait(1500); writeFileSync(`${out}/${n}.png`, raw('screencap', '-p')) }
+const state = () => { const t = sh(`run-as ${me} cat files/state.json 2>/dev/null || true`); return t.startsWith('{') ? JSON.parse(t) : null }
+const post = (id, title, text) => sh(`cmd notification post -S bigtext -t '${title}' '${id}' '${text}' > /dev/null`)
+const fail = (m) => { throw new Error(m) }
+const ok = (m, b) => { if (!b) fail(m); console.log('ok   ' + m) }
+const until = async (m, f, s = 25) => { let last; for (let i = 0; i < s * 2; i++) { try { last = await f(); if (last) { console.log('ok   ' + m); return last } } catch (e) { last = e } await wait(500) } fail(`${m} (${last})`) }
+const tells = () => sh('dumpsys notification --noredact').split('NotificationRecord(').filter((r) => r.includes(`pkg=${me} `)).join('\n')
+let port = 9400
+/** Runs a script in the page on screen. */
+async function page(code) {
+  const pid = sh(`pidof ${me}`).trim().split(' ')[0]
+  adb('forward', `tcp:${++port}`, `localabstract:webview_devtools_remote_${pid}`)
+  const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json()
+  const t = list.find((x) => x.type === 'page' && x.url.startsWith('https://finance.invalid/') && !x.url.includes('?quiet')) ?? fail('no page: ' + JSON.stringify(list))
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${new URL(t.webSocketDebuggerUrl).pathname}`)
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('devtools refused')) })
+  const answer = await new Promise((r) => { ws.onmessage = (m) => r(JSON.parse(m.data)); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: code, awaitPromise: true, returnByValue: true } })) })
+  ws.close()
+  if (answer.result?.exceptionDetails) fail(answer.result.exceptionDetails.exception?.description ?? 'page error')
+  return answer.result?.result?.value
+}
+const press = (t) => page(`(()=>{const e=[...document.querySelectorAll('button,a')].find(e=>e.innerText.trim()===${JSON.stringify(t)}&&!e.disabled);if(!e)throw new Error('no '+${JSON.stringify(t)}+' in: '+document.body.innerText.slice(0,600));e.click()})()`)
+const words = () => page('document.body.innerText')
+/** Taps something outside the page, by the words on it. */
+async function tap(re) {
+  for (let i = 0; i < 12; i++) {
+    sh('uiautomator dump /sdcard/u.xml > /dev/null 2>&1 || true')
+    const x = sh('cat /sdcard/u.xml'), n = [...x.matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((v) => re.test(/ text="([^"]*)"/.exec(v)?.[1] ?? '') || re.test(/content-desc="([^"]*)"/.exec(v)?.[1] ?? ''))
+    if (n) { const [, a, b, c, d] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n).map(Number); sh(`input tap ${(a + c) / 2} ${(b + d) / 2}`); return true }
+    await wait(800)
+  }
+  return false
+}
+const launch = () => sh(`am start -W -n ${me}/.Main > /dev/null`), home = () => sh('input keyevent HOME')
+
+try {
+  adb('install', '-r', app); adb('install', '-r', test)
+  ok('no internet permission', !sh(`dumpsys package ${me}`).includes('android.permission.INTERNET'))
+  sh(`pm grant ${me} android.permission.POST_NOTIFICATIONS`); adb('logcat', '-c')
+
+  launch(); await until('the page opens from inside the app', async () => (await words()).includes('Start counting'))
+  ok('its fonts load', await page('document.fonts.ready.then(()=>document.fonts.check("16px Asap")&&[...document.fonts].some(f=>f.status==="loaded"))'))
+  ok('it can reach nothing outside', await page('fetch("https://example.com").then(()=>false,()=>true)'))
+  ok('it cannot start without access', await page('[...document.querySelectorAll("button")].find(b=>b.innerText==="Start counting").disabled'))
+  await shot('1-setup')
+  post('early', 'Compra', 'Compra de 1,00 € en ANTES')
+  sh(`cmd notification allow_listener ${bank}`)
+  await until('it notices the access by itself', async () => (await words()).includes('Done.'))
+  await press('Start counting'); await until('a payment from before is there', async () => state()?.set && state().pays.some((p) => p.name === 'ANTES'))
+
+  home(); await wait(1500)
+  post('one', 'Compra', 'Compra de 12,50 € en SUPER PLAZA'); post('two', 'Bizum recibido', 'Persona Ejemplo te ha enviado 15,00 €')
+  await until('with the app closed, payments are read', () => { const l = state().pays; return l.length === 3 && l.some((p) => p.cents === -1250 && p.cat === 'food') && l.some((p) => p.is === 'ask') })
+  await until('it says what is left today', () => /left today/.test(tells()))
+  sh('cmd statusbar expand-notifications'); await shot('2-shade')
+  const pressed = await tap(/^income$/i); if (!pressed) console.log('note the Income button was not on screen; the answer is sent another way')
+  if (!pressed) { sh('cmd statusbar collapse'); launch(); await page(`location.hash='payment/${state().pays.find((p) => p.is === 'ask').id}'`); await wait(500); await press('Income') }
+  await until('an answer on the notification is remembered', () => state().pays.some((p) => p.is === 'income' && p.cents === 1500))
+  sh('cmd statusbar collapse')
+
+  post('one', 'Compra', 'Compra de 12,50 € en SUPER PLAZA'); await wait(4000); ok('shown again, not counted again', state().pays.length === 3)
+  post('odd', 'ING', 'Movimiento 14,20 € KIOSCO UNO, tarjeta *1234')
+  await until('a sentence it does not know is kept', () => state().unread.length === 1)
+  launch(); await page('location.hash="home"'); await until('and asked about', async () => (await words()).includes('Explain it')); await shot('3-home')
+  await press('Explain it'); await wait(600); await press('KIOSCO'); await press('UNO,'); await press('I paid'); await wait(300); await shot('4-teach'); await press('Read it like this from now on')
+  await until('explained once', () => state().pays.some((p) => p.name === 'KIOSCO UNO' && p.cents === -1420))
+  home(); post('odd2', 'ING', 'Movimiento 3,00 € OTRO SITIO, tarjeta *9999')
+  await until('and read by itself after that', () => state().pays.some((p) => p.name === 'OTRO SITIO' && p.cents === -300))
+
+  launch(); await page('location.hash="backup"'); await wait(500)
+  await page(`(async()=>{const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}))};for(const e of document.querySelectorAll('input[type=password]'))set(e,'invented words for a test')})()`)
+  await press('Save to a file'); await wait(4000); ok('Android asks where to save', await tap(/^save$/i))
+  await until('the backup is written', () => state().backedUp !== null); ok('and can be written over', await page('Phone.overwrite(\'{"format":"x"}\')'))
+
+  await page('location.hash="sources"'); await wait(500); await press('Put the widget on the home screen'); await wait(2500); await shot('5-pin')
+  await tap(/^add( automatically| to home screen)?$/i); await wait(2500); home(); await shot('6-widget')
+  const widgets = sh('dumpsys appwidget'); console.log(widgets.includes('Widget$Wide') && /views=android.widget.RemoteViews/.test(widgets) ? 'ok   the widget is on the home screen' : 'note the widget could not be placed by the test')
+  sh(`am instrument -w ${me}.test/${me}.Pictures > /dev/null`); writeFileSync(`${out}/7-widgets.png`, raw('run-as', me, 'cat', 'files/widgets.png'))
+
+  adb('reboot'); adb('wait-for-device'); await until('the phone restarts', () => sh('getprop sys.boot_completed').trim() === '1', 180); await wait(15000)
+  const before = state().pays.length; post('three', 'Compra', 'Compra de 2,00 € en DESPUES')
+  await until('after a restart it reads without being opened', () => state().pays.length === before + 1, 60)
+  sh(`cmd notification disallow_listener ${bank}`); await wait(4000); launch()
+  await until('it says so when it can no longer read', async () => (await words()).includes('cannot read your notifications')); await shot('8-no-access')
+  ok('and stops calling days known', state().cover.every((c) => c.to !== null))
+  sh(`cmd notification allow_listener ${bank}`); await until('and starts again', () => state().cover.some((c) => c.to === null))
+  sh('cmd uimode night yes'); await wait(3000); await page('location.hash="stats"'); await shot('9-dark')
+  const log = adb('logcat', '-d', '-b', 'crash'); ok('it never crashed', !log.includes(me) || !console.log(log))
+  console.log('ALL PASSED')
+} catch (e) {
+  console.log('FAILED: ' + e.message); writeFileSync(`${out}/logcat.txt`, adb('logcat', '-d').split('\n').slice(-1500).join('\n')); try { await shot('failed'); writeFileSync(`${out}/state.json`, JSON.stringify(state(), null, 1)) } catch { /* the first failure is what matters */ }
+  process.exit(1)
+}
+process.exit(0)

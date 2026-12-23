@@ -23,7 +23,7 @@ const IN = /\b(recibid[oa]|recibiste|recibes|te han? (?:enviado|hecho|ingresado|
 const OUT = /\b(compra|pago|pagado|has pagado|cargo|cargad[oa]|recibo|adeudo|domiciliacion|enviad[oa]|emitid[oa]|has hecho|has realizado|retirada|reintegro|has retirado|has sacado|has gastado|has transferido)\b/
 
 /** "12", "12,5", "12.34" and "1.234,56" as cents, digits only. */
-function centsOf(text: string): number | null {
+export function centsOf(text: string): number | null {
   const plain = /^\d+\.\d{2}$/.test(text) ? text.replace('.', ',') : text
   try { return Math.abs(parseTypedAmount(plain)) } catch { return null }
 }
@@ -39,7 +39,8 @@ const WITH = new RegExp(`(?:^|\\s)(?:a|de|para)\\s+(?=[\\p{Lu}])(.+?)${END}`, 'u
  */
 export function readNotice(title: string, text: string): Reading {
   const whole = `${title}. ${text}`.replace(/\s+/g, ' ')
-  const said = fold(whole).toLowerCase()
+  // "Cuenta Nómina" is the bank's name for an account, not a salary.
+  const said = fold(whole).toLowerCase().replace(/\bcuenta nomina\b/g, 'cuenta')
   const amounts = [...whole.replace(BALANCE, ' ').matchAll(AMOUNT)].map((m) => centsOf(m[1] ?? m[2] ?? ''))
   if (amounts.length === 0) return { kind: 'other' }
   if (REFUSED.test(said) || ASKS.test(said)) return { kind: 'no-money' }

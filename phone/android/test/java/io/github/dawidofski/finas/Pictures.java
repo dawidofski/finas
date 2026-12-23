@@ -1,0 +1,64 @@
+package io.github.dawidofski.finas;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.os.Bundle;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+
+/** Draws every widget in every state into one picture, to look at. The amounts are invented. */
+public final class Pictures extends Instrumentation {
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        start();
+    }
+
+    @Override public void onStart() {
+        Context c = getTargetContext();
+        Widget.Today[] all = {day(2, 2500, 0), day(2, 2500, 1430), day(5, 4500, 1800), day(2, 2500, 2290), day(2, 2500, 125640), day(2, 2500, 1430), day(2, 2500, 0), day(2, 2500, 0)};
+        all[5].hide = true;
+        all[6].access = false;
+        all[6].lastRead = System.currentTimeMillis() - 2 * 86400000L;
+        all[7].set = false;
+        float px = c.getResources().getDisplayMetrics().density;
+        Bitmap sheet = Bitmap.createBitmap((int) (1080 * px), (int) (all.length * 172 * px), Bitmap.Config.ARGB_8888);
+        Canvas g = new Canvas(sheet);
+        g.drawColor(Color.rgb(44, 75, 94));
+        for (int i = 0; i < all.length; i++) {
+            float y = (i * 172 + 10) * px, x = 10 * px;
+            for (int kind = 0; kind < 3; kind++) {
+                int w = kind == Widget.SMALL ? 152 : 330, h = kind == Widget.ROW ? 64 : 152;
+                g.drawBitmap(Widget.draw(c, all[i], kind, w, h, i % 2 == 1 && i < 4), x, y, null);
+                x += (w + 12) * px;
+            }
+            g.drawBitmap(Widget.draw(c, all[i], Widget.SMALL, 100, 100, true), x, y, null);
+        }
+        try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), "widgets.png"))) {
+            sheet.compress(Bitmap.CompressFormat.PNG, 100, out);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        finish(Activity.RESULT_OK, new Bundle());
+    }
+
+    private static Widget.Today day(int at, long goal, long spent) {
+        Widget.Today t = new Widget.Today();
+        t.set = t.access = true;
+        t.at = at;
+        t.weekend = at > 4;
+        t.name = "Saturday";
+        t.goal = goal;
+        t.spent = spent;
+        for (int i = 0; i < 7; i++) t.goals[i] = i > 4 ? 4500 : 2500;
+        t.days[0] = 900;
+        t.days[1] = 3100;
+        t.days[at] = spent;
+        for (int i = 0; i < 7; i++) t.week += t.goals[i] - t.days[i];
+        return t;
+    }
+}

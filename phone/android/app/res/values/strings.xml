@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Finance</string>
+    <!-- The one app whose notifications are read: ING España. The test build puts another here. -->
+    <string name="bank_package" translatable="false">www.ingdirect.nativeframe</string>
+    <string name="wide">Today and the week</string>
+    <string name="small">Today</string>
+    <string name="row">One row, with cash</string>
+    <string name="add_cash">Add a cash payment</string>
+    <string name="channel">Payments</string>
+    <color name="wall">#e6ecf0</color>
+    <bool name="day">true</bool>
+    <style name="App" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/wall</item>
+        <item name="android:statusBarColor">@color/wall</item>
+        <item name="android:navigationBarColor">@color/wall</item>
+        <item name="android:windowLightStatusBar">@bool/day</item>
+    </style>
+</resources>
