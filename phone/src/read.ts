@@ -24,7 +24,7 @@ export const amountOf = (w: string): number | null => {
  * Makes a pattern of a sentence the owner has explained. `amount` is the word that is the amount and `name` the first and last
  * word of the name. Every other word with a digit in it (a date, a card, a balance) may differ next time; the rest must be the same.
  */
-export function teach(title: string, text: string, amount: number | null, name: [number, number] | null, way: -1 | 0 | 1): Taught {
+export function teach(title: string, text: string, amount: number | null, name: [number, number] | null, way: -1 | 0 | 1, who?: string): Taught {
   const all = words(title, text)
   const parts: string[] = []
   for (let i = 0; i < all.length; i++) {
@@ -36,7 +36,7 @@ export function teach(title: string, text: string, amount: number | null, name: 
     } else if (i === amount) parts.push(AMOUNT)
     else parts.push(/\d/.test(w) ? '\\S+' : literal(w))
   }
-  return { re: `^${parts.join(' ')}$`, way, said: all.join(' ') }
+  return { re: `^${parts.join(' ')}$`, way, said: all.join(' '), ...(who === undefined ? {} : { name: who }) }
 }
 
 /** Reads one notification: first by what the owner has taught, then by the words the app knows. */
@@ -48,7 +48,7 @@ export function read(title: string, text: string, taught: readonly Taught[], fro
     if (t.way === 0) return { kind: 'ignore' }
     const cents = m.groups?.amount === undefined ? null : amountOf(m.groups.amount)
     if (!cents) return { kind: 'unread' }
-    const name = m.groups?.name?.trim() || title.trim() || 'Payment'
+    const name = t.name ?? (m.groups?.name?.trim() || title.trim() || 'Payment')
     return { kind: 'payment', cents: t.way * cents, name, description: name }
   }
   if (from === 'wallet') return readWallet(title, text)

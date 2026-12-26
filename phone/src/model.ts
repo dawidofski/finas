@@ -32,9 +32,10 @@ export type Per = 'day' | 'week' | 'month' | 'year'
 /** `per` is what the budget is for; a month when it is absent. */
 export interface Category { id: string; name: string; color: Color; budget: number | null; per?: Per; fixed: boolean }
 export type Color = 'leaf' | 'clay' | 'cobalt' | 'yolk' | 'plum' | 'slate' | 'rose' | 'teal'
+export const COLORS: Color[] = ['leaf', 'clay', 'cobalt', 'yolk', 'plum', 'slate', 'rose', 'teal']
 export interface Unread { id: string; at: string; title: string; text: string; from?: 'wallet' }
 /** A sentence the owner explained once: a pattern with the amount and the name left open. way 0 means: not a payment. */
-export interface Taught { re: string; way: -1 | 0 | 1; said: string }
+export interface Taught { re: string; way: -1 | 0 | 1; said: string; /** Who it is with, when the pattern is for one sender only or the sentence names nobody. */ name?: string }
 export type Every = 'week' | 'month' | 'quarter' | 'year'
 export interface State {
   v: 1

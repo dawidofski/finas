@@ -2,8 +2,8 @@ import { formatEur } from '../../src/lib/money'
 import { fold } from '../../src/lib/text'
 import { goalOf, isDaily, monday, monthFacts, incomeMonth, spentByDay, unusual, weekOf, addDays, addMonths } from './figures'
 import { guess, keyOf } from './guess'
-import { day, type Is, type Payment, type State, type Unread } from './model'
-import { read } from './read'
+import { COLORS, day, type Is, type Payment, type State, type Unread } from './model'
+import { amountOf, looksLikeAmount, read, teach, words } from './read'
 import { subscriptions } from './subs'
 
 /** One notification as the phone kept it. `n` only ever goes up. */
@@ -148,6 +148,38 @@ export function setIs(s: State, id: string, is: Is): State {
   }
 }
 
+/**
+ * The app had the direction wrong: what it took for spending was money coming in, or the other way round. That sentence from that
+ * same sender is read right from now on. Only from that sender: the bank may use the same words for money going out to others.
+ */
+export function turn(s: State, id: string, is: Is): State {
+  const p = s.pays.find((x) => x.id === id)
+  if (!p) return s
+  const key = keyOf(p.name), way = p.cents < 0 ? 1 : -1
+  const said = p.raw ? words(...p.raw) : [], at = said.findIndex((w) => looksLikeAmount(w) && amountOf(w) === Math.abs(p.cents))
+  const t = p.raw && at >= 0 ? teach(...p.raw, at, null, way, p.name) : null
+  const same = (x: Payment): boolean => t !== null && x.raw !== undefined && x.from === p.from && Math.sign(x.cents) === Math.sign(p.cents) && (x.cat === null || x.sure !== undefined) && new RegExp(t.re, 'u').test(words(...x.raw).join(' '))
+  return {
+    ...s, taught: t ? [t, ...s.taught.filter((x) => x.re !== t.re)] : s.taught, places: { ...s.places, [key]: { ...s.places[key], is } },
+    pays: s.pays.map((x) => {
+      if (x.id !== id && !same(x)) return x
+      const { sure: _, month: __, ...rest } = x
+      return { ...rest, key, cents: -x.cents, is, cat: is === 'spend' ? s.places[key]?.cat ?? null : null }
+    }),
+  }
+}
+
+/** A category of the owner's own. A name that is there already gives that one, not a second. */
+export function addCategory(s: State, name: string): { state: State; id: string } {
+  const said = name.trim(), there = s.cats.find((c) => fold(c.name).toLowerCase() === fold(said).toLowerCase())
+  if (there) return { state: s, id: there.id }
+  let n = Date.now()
+  while (s.cats.some((c) => c.id === `own.${n}`)) n++
+  const used = (k: string): number => s.cats.filter((c) => c.color === k).length
+  const color = [...COLORS].sort((a, b) => used(a) - used(b))[0] ?? 'teal'
+  return { state: { ...s, cats: [...s.cats, { id: `own.${n}`, name: said, color, budget: null, fixed: false }] }, id: `own.${n}` }
+}
+
 export const apply = (s: State, what: string, today: string): State => {
   const [verb = '', id = '', arg = ''] = what.split('|')
   if (verb === 'cat') return setCategory(s, id, arg, today)
@@ -177,8 +209,10 @@ export function tellPayment(s: State, p: Payment, today: string): Tell {
   const said = `${p.name}, ${eur(-p.cents)}.${odd ? ` You usually pay about ${eur(odd.usual)}.` : ''}`
   if (cat && p.sure === undefined) return { ...base, title, body: `${said} ${cat.name}.`, actions: [] }
   const first = cat ? [{ label: 'Right', do: `cat|${p.id}|${cat.id}` }] : []
-  const usual = s.cats.filter((c) => c.id !== p.cat && !c.fixed).slice(0, cat ? 1 : 2).map((c) => ({ label: c.name, do: `cat|${p.id}|${c.id}` }))
-  return { ...base, title, body: cat ? `${said} ${cat.name}?` : `${said} What kind of place is it?`, actions: [...first, ...usual, { label: 'Other', do: `open|payment/${p.id}` }] }
+  // The ones used most come first, so a category the owner made gets a button too.
+  const used = (id: string): number => s.pays.filter((x) => x.cat === id && x.sure === undefined).length
+  const usual = s.cats.filter((c) => c.id !== p.cat && !c.fixed).sort((a, b) => used(b.id) - used(a.id)).slice(0, cat ? 1 : 2).map((c) => ({ label: c.name, do: `cat|${p.id}|${c.id}` }))
+  return { ...base, title, body: cat ? `${said} ${cat.name}?` : `${said} What kind of place is it?`, actions: [...first, ...usual, { label: 'More', do: `open|payment/${p.id}` }] }
 }
 
 /** Once a day: what is about to be charged, and what looks like a new subscription. Each is said a single time. */

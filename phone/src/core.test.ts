@@ -8,7 +8,7 @@ import { addOld, putBack, readOld } from './old'
 import { chance, patterns } from './patterns'
 import { read, teach } from './read'
 import { subscriptions } from './subs'
-import { apply, morning, readAgain, setCategory, setIs, split, take, tellPayment, unreadAgain, watch, widgetOf, type Notice } from './work'
+import { addCategory, apply, morning, readAgain, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, type Notice } from './work'
 
 // Every name, amount and sentence here is invented.
 const T = '2026-12-23'
@@ -78,6 +78,26 @@ describe('taking payments in', () => {
     // The same person being sent money is spending, whatever was said about money coming from them.
     s = take(s, [notice('Has enviado 20 € a Persona Ejemplo', `${T} 20:00`, 'Bizum')]).state
     expect(s.pays.at(-1)!.is).toBe('spend')
+  })
+  it('lets the owner say that what looked like spending was income, and reads that sender right from then on', () => {
+    const n = (who: string, at: string, sum = '1.840,00'): Notice => notice(`Cargo de ${sum} € de ${who}`, `${T} ${at}`, 'Movimiento')
+    let s = take(fresh(), [n('Empresa Ejemplo', '09:00'), n('Empresa Ejemplo', '09:30', '12,00'), n('Tienda Ejemplo', '10:00', '20,00')]).state
+    expect(s.pays.map((p) => p.is)).toEqual(['spend', 'spend', 'spend'])
+    s = turn(s, s.pays[0]!.id, 'income')
+    expect(s.pays.map((p) => [p.cents, p.is, p.cat])).toEqual([[184000, 'income', null], [1200, 'income', null], [-2000, 'spend', null]])
+    expect(widgetOf(s, T).days.find((d) => d.d === T)!.spent).toBe(2000)
+    s = take(s, [n('Empresa Ejemplo', '11:00', '1.900,50'), n('Tienda Ejemplo', '12:00', '5,00')]).state
+    expect(s.pays.slice(3).map((p) => [p.cents, p.is, p.name])).toEqual([[190050, 'income', s.pays[0]!.name], [-500, 'spend', s.pays[2]!.name]])
+    s = turn(s, s.pays[3]!.id, 'spend')
+    expect(s.pays[3]).toMatchObject({ cents: -190050, is: 'spend' })
+  })
+  it('makes a category once, and gives it a button when it is used', () => {
+    const a = addCategory(fresh(), ' Pets '), b = addCategory(a.state, 'pets')
+    expect([b.id, b.state.cats.length, a.state.cats.at(-1)!.name]).toEqual([a.id, empty().cats.length + 1, 'Pets'])
+    let s = take(a.state, [notice('Compra de 9,00 € en VETERINARIO')]).state
+    s = setCategory(s, s.pays[0]!.id, a.id, T)
+    s = take(s, [notice('Compra de 4,00 € en KROKODIL', `${T} 13:00`)]).state
+    expect(tellPayment(s, s.pays[1]!, T).actions.map((x) => x.label)).toEqual(['Pets', 'Groceries', 'More'])
   })
   it('does not take the name of the account for a salary', () => {
     const s = take(fresh(), [notice('Compra de 6,00 € en CINE con cargo a tu Cuenta Nómina'), notice('Persona Ejemplo te ha enviado 5,00 € a tu Cuenta Nómina', `${T} 10:00`, 'Bizum recibido')]).state
@@ -280,7 +300,7 @@ describe('what the phone shows', () => {
     const s = take(fresh(), [notice('Compra de 10,50 € en SUPER PLAZA'), notice('Compra de 3,80 € en KROKODIL'), notice('Persona Ejemplo te ha enviado 35,00 €', `${T} 13:29`, 'Bizum recibido')]).state
     const t = s.pays.map((p) => tellPayment(s, p, T))
     expect(t.map((x) => x.title)).toEqual(['10,70 € left today', '10,70 € left today', '35,00 € came in'].map((x) => x.replace(' €', '\u00a0€')).map((x, i) => (t[i]!.title.includes('\u00a0') ? x : x.replace('\u00a0', ' '))))
-    expect(t.map((x) => x.actions.map((a) => a.label))).toEqual([['Right', 'Eating out', 'Other'], ['Groceries', 'Eating out', 'Other'], ['Income', 'Paid back', 'My own']])
+    expect(t.map((x) => x.actions.map((a) => a.label))).toEqual([['Right', 'Eating out', 'More'], ['Groceries', 'Eating out', 'More'], ['Income', 'Paid back', 'My own']])
     expect(apply(s, t[1]!.actions[0]!.do, T).pays[1]).toMatchObject({ cat: 'food' })
   })
 })

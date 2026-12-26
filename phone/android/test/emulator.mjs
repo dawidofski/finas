@@ -83,6 +83,14 @@ try {
   home(); post('odd2', 'ING', 'Movimiento 3,00 € OTRO SITIO, tarjeta *9999')
   await until('and read by itself after that', () => state().pays.some((p) => p.name === 'OTRO SITIO' && p.cents === -300))
 
+  post('pay1', 'Movimiento', 'Cargo de 900,00 € de Empresa Ejemplo'); await until('income in odd words is taken for spending', () => state().pays.some((p) => p.cents === -90000))
+  launch(); await page(`location.hash='payment/'+encodeURIComponent(${JSON.stringify(state().pays.find((p) => p.cents === -90000)?.id ?? '')})`); await wait(500); await press('No, it is income')
+  await until('told so, it is income', () => state().pays.some((p) => p.cents === 90000 && p.is === 'income'))
+  home(); post('pay2', 'Movimiento', 'Cargo de 910,00 € de Empresa Ejemplo'); await until('and the next one is income by itself', () => state().pays.some((p) => p.cents === 91000 && p.is === 'income'))
+  launch(); await page(`location.hash='payment/'+encodeURIComponent(${JSON.stringify(state().pays.find((p) => p.cents === -300)?.id ?? '')})`); await wait(500); await press('+ New category'); await wait(300)
+  await page(`(()=>{const e=document.querySelector('form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Pets');e.dispatchEvent(new Event('input',{bubbles:true}))})()`); await wait(200); await press('Add and use it')
+  await until('a new category is made on the payment itself', () => { const c = state().cats.find((x) => x.name === 'Pets'); return !!c && state().pays.some((p) => p.cents === -300 && p.cat === c.id) }); home()
+
   ok('what the first version kept is still there', JSON.parse(await (launch(), wait(1500).then(() => page('Phone.notices(0)')))).some((x) => x.id === 'v1' && x.src === 'ing'))
   const before1 = state().pays.length; wallet('Tienda Lejos', '€6.60 with Visa ••1234'); await wait(4000); ok('Google Wallet is dropped unread until it is switched on', state().pays.length === before1 && !(await page('Phone.notices(0)')).includes('Lejos'))
   await page('location.hash="sources"'); await wait(500); await page(`document.querySelector('[aria-label="Read Google Wallet too"]').click()`)

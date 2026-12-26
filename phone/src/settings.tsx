@@ -3,8 +3,9 @@ import { checkEnvelope, decryptEnvelope } from '../../src/db/encryptedBackup'
 import { PASSPHRASE_MESSAGES, newPassphraseProblem } from '../../src/lib/passphrase'
 import { change, current, phone, status } from './bridge'
 import { budgetGoal, followBudgets, forecast, FORECAST_DAYS, goalOf } from './figures'
-import { CATS, type Color, type Per, type State } from './model'
+import { CATS, type Per, type State } from './model'
 import { addOld, putBack, readOld } from './old'
+import { addCategory } from './work'
 import { BACKUP, backupText, catchUp } from './run'
 import { Icon } from './tile'
 import { Back, changeState, date, eur, save, Switch, typed, type Screen } from './ui'
@@ -41,7 +42,6 @@ export function Learned({ s, today }: Screen) {
   )
 }
 
-const COLORS: Color[] = ['leaf', 'clay', 'cobalt', 'yolk', 'plum', 'slate', 'rose', 'teal']
 export function Cats({ s, today, go }: Screen) {
   const [name, setName] = useState(''), [asking, ask] = useState<string | null>(null), fixed = CATS.map((c) => c.id)
   const put = (id: string, v: Partial<State['cats'][number]>): void => save((x) => followBudgets({ ...x, cats: x.cats.map((c) => (c.id === id ? { ...c, ...v } : c)) }, today))
@@ -53,7 +53,7 @@ export function Cats({ s, today, go }: Screen) {
       {s.cats.map((c) => <div key={c.id} style={{ padding: '16px 0', borderBottom: '3px solid var(--grout)' }}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Icon of={c.id} color={c.color} /><b style={{ flex: 1 }}>{c.name}</b></div><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}><div><input type="text" inputMode="decimal" aria-label={`Budget for ${c.name}, in €`} placeholder="Budget €" defaultValue={c.budget === null ? '' : eur(c.budget, true).replace(/[^\d.,]/g, '')} onChange={(e) => { const v = typed(e.target.value); if (e.target.value.trim() === '' || v !== null) put(c.id, { budget: v }) }} onBlur={(e) => { if (e.target.value.trim() !== '' && typed(e.target.value) === null) e.target.value = c.budget === null ? '' : eur(c.budget, true).replace(/[^\d.,]/g, '') }} /></div><select aria-label={`What the ${c.name} budget is for`} value={c.per ?? 'month'} onChange={(e) => put(c.id, { per: e.target.value as Per })}><option value="day">a day</option><option value="week">a week</option><option value="month">a month</option><option value="year">a year</option></select></div>
         <div className="row" style={{ alignItems: 'center', marginTop: 8 }}><span className="sm soft">Fixed cost, outside the daily goal</span><Switch on={c.fixed} label={`${c.name} is a fixed cost`} tap={() => put(c.id, { fixed: !c.fixed })} /></div>
         {c.id !== 'other' && (asking === c.id ? <p className="sm">Its payments move to Something else. <button className="link" onClick={drop(c.id)}>Remove {c.name}</button><button className="link" onClick={() => ask(null)}>Keep it</button></p> : <button className="link sm" onClick={() => ask(c.id)}>Remove</button>)}</div>)}
-      <label className="field"><span>New category</span><input type="text" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} /></label><button className="main" style={{ marginTop: 12 }} disabled={name.trim() === '' || s.cats.some((c) => c.name.toLowerCase() === name.trim().toLowerCase())} onClick={() => { save((x) => ({ ...x, cats: [...x.cats, { id: `own.${Date.now()}`, name: name.trim(), color: COLORS[x.cats.length % COLORS.length] as Color, budget: null, fixed: false }] })); setName('') }}>Add it</button>
+      <label className="field"><span>New category</span><input type="text" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} /></label><button className="main" style={{ marginTop: 12 }} disabled={name.trim() === '' || s.cats.some((c) => c.name.toLowerCase() === name.trim().toLowerCase())} onClick={() => { save((x) => addCategory(x, name).state); setName('') }}>Add it</button>
       {fixed.some((id) => !s.cats.some((c) => c.id === id)) && <button className="link" style={{ display: 'block', marginTop: 12 }} onClick={() => save((x) => ({ ...x, cats: [...x.cats, ...CATS.filter((c) => !x.cats.some((y) => y.id === c.id))] }))}>Bring back the ones that came with the app</button>}</>
   )
 }

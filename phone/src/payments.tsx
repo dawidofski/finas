@@ -5,7 +5,7 @@ import { guess, keyOf } from './guess'
 import { subscriptions } from './subs'
 import { day, hour, recurs, sorted, type Every, type Is, type Payment, type State } from './model'
 import { amountOf, looksLikeAmount, read, teach, words } from './read'
-import { isPerson, readAgain, setCategory, setIs, split, unreadAgain } from './work'
+import { addCategory, isPerson, readAgain, setCategory, setIs, split, turn, unreadAgain } from './work'
 import { phone, status } from './bridge'
 import { Icon } from './tile'
 import { Back, Chip, date, eur, look, month, Num, Row, save, typed, weekday, type Screen } from './ui'
@@ -95,20 +95,28 @@ export function Filters({ s, today, go }: Screen) {
   )
 }
 
+/** The categories to choose from, and room to make one that is missing. */
+function Pick({ s, on, tap }: { s: State; on: string | null; tap: (id: string) => void }) {
+  const [name, setName] = useState<string | null>(null)
+  const add = (): void => { if (!name?.trim()) return; let id = ''; save((x) => { const r = addCategory(x, name); id = r.id; return r.state }); setName(null); tap(id) }
+  return <><div className="chips wrap">{s.cats.map((c) => <Chip key={c.id} on={on === c.id} tap={() => tap(c.id)}>{c.name}</Chip>)}{name === null && <button className="chip new" onClick={() => setName('')}>+ New category</button>}</div>
+    {name !== null && <form onSubmit={(e) => { e.preventDefault(); add() }}><label className="field"><span>Name of the new category</span><input type="text" autoFocus value={name} maxLength={24} enterKeyHint="done" onChange={(e) => setName(e.target.value)} /></label><div style={{ display: 'flex', gap: 16, marginTop: 10, alignItems: 'center' }}><button className="main" type="submit" disabled={name.trim() === ''}>Add and use it</button><button className="link" type="button" onClick={() => setName(null)}>Cancel</button></div></form>}</>
+}
+
 export function Detail({ s, today, go, id }: Screen & { id: string }) {
   const [sure, setSure] = useState(false)
   const p = s.pays.find((x) => x.id === id)
   if (!p) return <><Back title="Payment" /><p>This payment is no longer here.</p></>
   const l = look(s, p), same = s.pays.filter((x) => x.key === p.key && x.id !== p.id), odd = unusual(s, p)
   const { subs, bills } = subscriptions(s, today), known = s.subs[p.key], often: Every | 'no' = [...subs, ...bills].find((x) => x.key === p.key)?.every ?? (known === undefined || known === 'no' ? 'no' : known === 'yes' ? 'month' : known)
-  const is = (v: Is): void => { save((x) => setIs(x, p.id, v)); phone.untell(p.id) }
+  const is = (v: Is | 'in' | 'out'): void => { save((x) => (v === 'in' ? turn(x, p.id, 'income') : v === 'out' ? turn(x, p.id, 'spend') : setIs(x, p.id, v))); phone.untell(p.id) }
   return (
     <><Back title={p.name} />
       <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}><Icon of={l.icon} color={l.color} size={52} /><div><Num size={36}>{p.cents > 0 ? '+' : ''}{eur(p.cents > 0 ? p.cents : -p.cents)}</Num><p className="soft sm" style={{ marginTop: 6 }}>{weekday(day(p))} {date(day(p))}{p.src === 'old' ? '' : `, ${p.at.slice(11)}`}</p></div></div>
       {odd && <p style={{ marginTop: 14 }}>You usually pay about {eur(odd.usual)}.</p>}
-      {p.is === 'spend' && <><h2>What kind of place is it?</h2><div className="chips wrap">{s.cats.map((c) => <Chip key={c.id} on={p.cat === c.id} tap={() => { save((x) => setCategory(x, p.id, c.id, today)); phone.untell(p.id) }}>{c.name}</Chip>)}</div>
+      {p.is === 'spend' && <><h2>What kind of place is it?</h2><Pick s={s} on={p.cat} tap={(c) => { save((x) => setCategory(x, p.id, c, today)); phone.untell(p.id) }} />
         <p className="sm soft" style={{ marginTop: 10 }}>{p.sure !== undefined ? `This was a guess, ${p.sure}% sure. Tap to confirm or change it.` : isPerson(p) ? 'Only for this payment: money sent to a person can be for anything.' : `Every ${p.name} payment follows this answer.`}</p></>}
-      <h2>{p.cents > 0 ? 'What was this money?' : 'Is it spending?'}</h2><div className="chips wrap">{(p.cents > 0 ? ([['income', 'Income'], ['back', 'Paid back'], ['own', 'From my own account']] as const) : ([['spend', 'Yes'], ['own', 'No, to my own account']] as const)).map(([k, t]) => <Chip key={k} on={p.is === k} tap={() => is(k)}>{t}</Chip>)}</div>
+      <h2>{p.cents > 0 ? 'What was this money?' : 'Is it spending?'}</h2><div className="chips wrap">{(p.cents > 0 ? ([['income', 'Income'], ['back', 'Paid back'], ['own', 'From my own account'], ['out', 'No, I paid this']] as const) : ([['spend', 'Yes'], ['in', 'No, it is income'], ['own', 'No, to my own account']] as const)).map(([k, t]) => <Chip key={k} on={p.is === k} tap={() => is(k)}>{t}</Chip>)}</div>
       {p.is === 'spend' && <><h2>Is it recurring?</h2><div className="chips wrap">{([['no', 'No'], ['week', 'Every week'], ['month', 'Every month'], ['quarter', 'Every 3 months'], ['year', 'Every year']] as const).map(([k, t]) => <Chip key={k} on={often === k} tap={() => save((x) => ({ ...x, subs: { ...x.subs, [p.key]: k } }))}>{t}</Chip>)}</div>
         {often !== 'no' && <p className="sm soft" style={{ marginTop: 10 }}>Every {p.name} payment is kept out of the daily goal, and listed under Patterns, Subscriptions.</p>}</>}
       {p.is === 'income' && <><h2>For which month?</h2><div className="chips wrap">{[monthOf(p.at), addMonths(monthOf(p.at), 1)].map((m) => <Chip key={m} on={incomeMonth(p) === m} tap={() => save((x) => ({ ...x, pays: x.pays.map((q) => (q.id === p.id ? { ...q, month: m } : q)) }))}>{month(m)}</Chip>)}</div></>}
@@ -123,21 +131,26 @@ export function Detail({ s, today, go, id }: Screen & { id: string }) {
 export function Teach({ s, go, id }: Screen & { id: string }) {
   const u = s.unread.find((x) => x.id === id)
   const all = u ? words(u.title, u.text) : [], amounts = all.flatMap((w, i) => (looksLikeAmount(w) ? [i] : [])), euro = amounts.filter((i) => /€|eur/i.test(all[i] ?? '') || /^(€|EUR|euros?)[.,;]?$/i.test(all[i + 1] ?? ''))
-  const [amount, setAmount] = useState<number | null>(euro[0] ?? amounts[0] ?? null), [name, setName] = useState<[number, number] | null>(null), [way, setWay] = useState<-1 | 1 | null>(null)
+  const [amount, setAmount] = useState<number | null>(euro[0] ?? amounts[0] ?? null), [name, setName] = useState<[number, number] | null>(null), [way, setWay] = useState<-1 | 1 | 2 | null>(null)
   if (!u) return <><Back title="This sentence" /><p>This one has been read.</p></>
   const pick = (i: number): void => {
     if (amounts.includes(i)) return setAmount(i)
     setName(name === null || (name[0] === i && name[1] === i) ? (name ? null : [i, i]) : i < name[0] ? [i, name[1]] : i > name[1] ? [name[0], i] : [i, i])
   }
   const clash = name !== null && amount !== null && amount >= name[0] && amount <= name[1]
-  const taught = way !== null && amount !== null && name !== null && !clash ? teach(u.title, u.text, amount, name, way) : null
+  const taught = way !== null && amount !== null && (name !== null || way === 2) && !clash ? teach(u.title, u.text, amount, name, way === -1 ? -1 : 1, name === null ? 'Income' : undefined) : null
   const seen = taught ? read(u.title, u.text, [taught]) : null
   const rest = all.length > 0
-  const done = (t: ReturnType<typeof teach>): void => { save((x) => readAgain({ ...x, taught: [t, ...x.taught.filter((y) => y.re !== t.re)] })); go('home') }
+  const done = (t: ReturnType<typeof teach>): void => {
+    let ask = false
+    save((x) => { const y = readAgain({ ...x, taught: [t, ...x.taught.filter((z) => z.re !== t.re)] }), z = way === 2 && t.way === 1 ? setIs(y, u.id, 'income') : y; ask = z.pays.some((p) => p.id === u.id && p.is === 'ask'); return z })
+    phone.untell(u.id); go(ask ? `payment/${encodeURIComponent(u.id)}` : 'home')
+  }
   return (
     <><Back title="Help it read this" /><p>{u.from ? 'Google Wallet' : 'ING'} wrote this on {date(u.at.slice(0, 10))}. Tap the words that are the shop or person. The amount is yellow; tap another number if that is wrong.</p>
       <div style={{ margin: '18px 0' }}>{all.map((w, i) => <button key={i} aria-pressed={i === amount || (name !== null && i >= name[0] && i <= name[1])} className={`word ${i === amount ? 'a' : name !== null && i >= name[0] && i <= name[1] ? 'n' : ''}`} onClick={() => pick(i)}>{w}</button>)}</div>
-      <h2>Which way did the money go?</h2><div className="chips wrap"><Chip on={way === -1} tap={() => setWay(-1)}>I paid</Chip><Chip on={way === 1} tap={() => setWay(1)}>I received</Chip></div>
+      <h2>Which way did the money go?</h2><div className="chips wrap"><Chip on={way === -1} tap={() => setWay(-1)}>I paid</Chip><Chip on={way === 2} tap={() => setWay(2)}>Income</Chip><Chip on={way === 1} tap={() => setWay(1)}>Other money in</Chip></div>
+      {way === 2 && name === null && <p className="soft sm" style={{ marginTop: 10 }}>If it says who it is from, tap that. If not, leave it.</p>}
       {clash && <p style={{ marginTop: 14 }}>The amount is inside the name. Tap one word to start the name again.</p>}
       {seen?.kind === 'payment' && <p style={{ marginTop: 18 }}>So: <b>{eur(Math.abs(seen.cents))}</b> {seen.cents < 0 ? 'to' : 'from'} <b>{seen.name}</b>.</p>}
       <button className="main" style={{ width: '100%', marginTop: 18 }} disabled={seen?.kind !== 'payment'} onClick={() => taught && done(taught)}>Read it like this from now on</button>
@@ -155,7 +168,7 @@ export function Cash({ s, today, go }: Screen) {
   }
   return (
     <><Back title="Cash payment" /><label className="field"><span>How much, in €</span><input type="text" inputMode="decimal" autoFocus value={text} onChange={(e) => setText(e.target.value)} /></label><label className="field"><span>Where (you can leave this out)</span><input type="text" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
-      <h2>For what?</h2><div className="chips wrap">{s.cats.map((c) => <Chip key={c.id} on={cat === c.id} tap={() => setCat(c.id)}>{c.name}</Chip>)}</div>
+      <h2>For what?</h2><Pick s={s} on={cat} tap={setCat} />
       <button className="main" style={{ width: '100%', marginTop: 24 }} disabled={!cents} onClick={add}>Add {cents ? eur(cents) : 'it'}</button><p className="soft sm" style={{ marginTop: 10 }}>Counted today, {date(today)}. Taking cash out of a machine is counted when ING reports it, so add only cash you had already.</p></>
   )
 }
