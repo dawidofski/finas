@@ -33,8 +33,8 @@ export function Share({ s }: Screen) {
       {list.length === 0 && <div className="band"><p><b>No app has asked yet.</b></p><p className="sm">Open the other app and connect it to Finance. It is listed here after that.</p></div>}
       {list.map((a) => <div key={a.id} style={{ display: 'flex', gap: 16, alignItems: 'center', padding: '14px 0' }}><div style={{ flex: 1, minWidth: 0 }}><b>{a.name}</b><p className="soft sm" style={{ overflowWrap: 'anywhere' }}>{a.id}</p></div><Switch on={a.on} label={`Share totals with ${a.name}`} tap={() => { phone.allow(a.id, !a.on); changeState.on() }} /></div>)}
       {s.hide && <p>Hide amounts is on, so no amounts are shared.</p>}
-      <h2>What it gets</h2><p>What you spent per day, week and month, your goals and budgets with their category names, income, savings, and what recurring payments come to.</p>
-      <h2>What it never gets</h2><p>Single payments, shops, people, or what ING wrote.</p>
+      <h2>What it gets</h2><p>What you spent per day, week and month, your goals and budgets with their category names, income, savings, what recurring payments come to, and the date and amount of the next one.</p>
+      <h2>What it never gets</h2><p>The payments you made, shops, people, or what ING wrote.</p>
       <p className="soft sm" style={{ marginTop: 16 }}>Finance cannot go online, but the other app might. Only switch on one you trust.</p></>
   )
 }
