@@ -5,7 +5,6 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.os.Bundle;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -28,15 +27,20 @@ public final class Pictures extends Instrumentation {
         float px = c.getResources().getDisplayMetrics().density;
         Bitmap sheet = Bitmap.createBitmap((int) (1080 * px), (int) (all.length * 172 * px), Bitmap.Config.ARGB_8888);
         Canvas g = new Canvas(sheet);
-        g.drawColor(Color.rgb(44, 75, 94));
+        int[] walls = {0xfff1ede4, 0xff14202c, 0xffa9c6d8, 0xff6f7f58, 0xffffffff, 0xff8a5a44, 0xffe8c9c0, 0xff3d5f9a};
+        android.graphics.Paint p = new android.graphics.Paint();
         for (int i = 0; i < all.length; i++) {
+            p.setColor(walls[i]);
+            g.drawRect(0, i * 172 * px, sheet.getWidth(), (i + 1) * 172 * px, p);
+            p.setColor(i % 2 == 0 ? 0x30000000 : 0x40ffffff); // a busy photo
+            for (int x = 0; i > 1 && x < 1080; x += 46) g.drawCircle(x * px, (i * 172 + x * 7 % 172) * px, 15 * px, p);
             float y = (i * 172 + 10) * px, x = 10 * px;
             for (int kind = 0; kind < 3; kind++) {
                 int w = kind == Widget.SMALL ? 152 : 330, h = kind == Widget.ROW ? 64 : 152;
-                g.drawBitmap(Widget.draw(c, all[i], kind, w, h, i % 2 == 1 && i < 4), x, y, null);
+                g.drawBitmap(Widget.draw(c, all[i], kind, w, h, i % 2 == 1), x, y, null);
                 x += (w + 12) * px;
             }
-            g.drawBitmap(Widget.draw(c, all[i], Widget.SMALL, 100, 100, true), x, y, null);
+            g.drawBitmap(Widget.draw(c, all[i], Widget.SMALL, 100, 100, i % 2 == 1), x, y, null);
         }
         try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), "widgets.png"))) {
             sheet.compress(Bitmap.CompressFormat.PNG, 100, out);
