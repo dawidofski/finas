@@ -4,9 +4,17 @@ import { formatEur } from '../../src/lib/money'
 import { change, current, phone, status } from './bridge'
 import { followBudgets } from './figures'
 import type { State } from './model'
+import { summaryOf } from './share'
 import { apply, morning, take, tellPayment, watch, widgetOf, type Notice, type Tell } from './work'
 
 export const today = (): string => status().now.slice(0, 10)
+
+/** The app's own widget, and the totals other apps may read. */
+export function show(): void {
+  const s = current(), st = status(), day = st.now.slice(0, 10)
+  phone.widget(JSON.stringify(widgetOf(s, day)))
+  phone.share(JSON.stringify(summaryOf(s, day, st.access)))
+}
 
 /** Takes in what is new, answers taps on notifications, tells the owner, and redraws the widget. The same with the app open or closed. */
 export function catchUp(): void {
@@ -36,7 +44,7 @@ export function catchUp(): void {
   }
   const s = current()
   if (s.set && s.tell) for (const t of tells) phone.tell(JSON.stringify(s.hide ? quiet(t) : t))
-  phone.widget(JSON.stringify(widgetOf(s, day)))
+  show()
 }
 /** With amounts hidden, a notification on the lock screen gives none away either. */
 export const quiet = (t: Tell): Tell => ({ ...t, title: t.title.replace(/[\d.,]*\d\s?€/g, '•••'), body: t.body.replace(/[\d.,]*\d\s?€/g, '•••') })

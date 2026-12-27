@@ -49,6 +49,11 @@ public final class Bridge {
         Widget.all(c);
     }
 
+    /** The totals for other apps, who has asked for them, and who may have them. */
+    @JavascriptInterface public void share(String json) { Share.put(c, json); }
+    @JavascriptInterface public String apps() throws JSONException { return Share.apps(c); }
+    @JavascriptInterface public void allow(String id, boolean on) throws JSONException { Share.allow(c, id, on); }
+
     /** Whether Google Wallet is read too. The page keeps the choice; this is so that the listener knows it. */
     @JavascriptInterface public void wallet(boolean on) {
         if (prefs(c).getBoolean("wallet", false) == on) return;

@@ -9,6 +9,7 @@ const shot = async (n) => { await wait(1500); writeFileSync(`${out}/${n}.png`, r
 const state = () => { const t = sh(`run-as ${me} cat files/state.json 2>/dev/null || true`); return t.startsWith('{') ? JSON.parse(t) : null }
 const post = (id, title, text) => sh(`cmd notification post -S bigtext -t '${title}' '${id}' '${text}' > /dev/null`)
 const wallet = (title, text) => sh(`am broadcast -f 32 -n ${me}.test/${me}.Wallet --es title '${title}' --es text '${text}' > /dev/null`)
+const reader = (more = '') => { const t = sh(`am broadcast -f 32 -n ${me}.test/${me}.Reader ${more}`), m = /data="(.*)"/s.exec(t), [status, json] = (m?.[1] ?? t).split('~'); return { status, json: json?.startsWith('{') ? JSON.parse(json) : null, raw: t } }
 const fail = (m) => { throw new Error(m) }
 const ok = (m, b) => { if (!b) fail(m); console.log('ok   ' + m) }
 const until = async (m, f, s = 25) => { let last; for (let i = 0; i < s * 2; i++) { try { last = await f(); if (last) { console.log('ok   ' + m); return last } } catch (e) { last = e } await wait(500) } fail(`${m} (${last})`) }
@@ -103,6 +104,19 @@ try {
   await page('location.hash="cats"'); await wait(500)
   await page(`(async()=>{const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}))};for(const e of [...document.querySelectorAll('input[aria-label^="Budget for"]')]){set(e,'10');await new Promise(r=>setTimeout(r,60))}})()`)
   await until('the daily goal follows the budgets', () => state().goal.wd !== 2500 && state().goal.wd > 0)
+  const first = reader(); ok('another app gets nothing before it is allowed', first.status === 'not_allowed' && first.json === null)
+  sh(`am start -W -a android.intent.action.VIEW -d open:share -n ${me}/.Main > /dev/null`)
+  await until('it is listed by name after asking', async () => (await words()).includes('Life Widget')); ok('and still gets nothing', reader().status === 'not_allowed'); await shot('4-share')
+  await page(`document.querySelector('[aria-label="Share totals with Life Widget"]').click()`)
+  const got = await until('switched on, it gets the totals', () => { const r = reader('--es watch 1'); return r.status === 'ok' && r.json }), text = JSON.stringify(got)
+  const spentNow = state().pays.filter((p) => p.is === 'spend').reduce((a, p) => a - p.cents, 0)
+  ok('and they are right', got.money.month.spent === spentNow && got.money.days.length === 30 && got.money.categories.some((c) => c.name === 'Pets' && c.month === 300))
+  ok('without a shop, a person or a message', state().pays.every((p) => !text.includes(p.name) && !text.includes(p.raw?.[1] ?? '~')))
+  home(); adb('logcat', '-c'); post('told', 'Compra', 'Compra de 1,10 € en SITIO NUEVO')
+  await until('a new payment reaches it', () => reader().json?.money.month.spent === spentNow + 110); await until('and it is told of the change', () => adb('logcat', '-d', '-s', 'reader').includes('told of a change'), 60)
+  ok('it cannot write', /UnsupportedOperation|Read only/.test(sh('content delete --uri content://io.github.dawidofski.finas.share/summary 2>&1 || true')))
+  ok('a third app is not let in with it', sh('content query --uri content://io.github.dawidofski.finas.share/summary 2>&1 || true').includes('not_allowed'))
+  launch(); await page('location.hash="share"'); await wait(500); await page(`document.querySelector('[aria-label="Share totals with Life Widget"]').click()`); await wait(300); ok('switched off, it gets nothing again', reader().status === 'not_allowed' && reader().json === null)
   launch(); await page('location.hash="backup"'); await wait(500)
   await page(`(async()=>{const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}))};for(const e of document.querySelectorAll('input[type=password]'))set(e,'invented words for a test')})()`)
   await press('Save to a file'); await wait(4000); ok('Android asks where to save', await tap(/^save$/i))

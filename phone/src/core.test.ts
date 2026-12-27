@@ -7,6 +7,7 @@ import { empty, type Payment, type State } from './model'
 import { addOld, putBack, readOld } from './old'
 import { chance, patterns } from './patterns'
 import { read, teach } from './read'
+import { summaryOf } from './share'
 import { subscriptions } from './subs'
 import { addCategory, apply, morning, readAgain, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, type Notice } from './work'
 
@@ -302,6 +303,25 @@ describe('what the phone shows', () => {
     expect(t.map((x) => x.title)).toEqual(['10,70 € left today', '10,70 € left today', '35,00 € came in'].map((x) => x.replace(' €', '\u00a0€')).map((x, i) => (t[i]!.title.includes('\u00a0') ? x : x.replace('\u00a0', ' '))))
     expect(t.map((x) => x.actions.map((a) => a.label))).toEqual([['Right', 'Eating out', 'More'], ['Groceries', 'Eating out', 'More'], ['Income', 'Paid back', 'My own']])
     expect(apply(s, t[1]!.actions[0]!.do, T).pays[1]).toMatchObject({ cat: 'food' })
+  })
+})
+
+describe('totals for another app', () => {
+  const s = fresh({ goal: { wd: 2000, we: 4000 }, target: { name: 'Secret trip', cents: 90000 }, places: {}, cats: empty().cats.map((c) => (c.id === 'food' ? { ...c, budget: 10000, per: 'week' as const } : c)), pays: [
+    pay('2026-11-28', 150000, 'EMPRESA EJEMPLO'), pay('2026-12-02', -70000, 'CASERO EJEMPLO', 'home'), pay('2026-12-10', -3000, 'SUPER PLAZA', 'food'), pay('2026-12-22', -2500, 'SUPER PLAZA', 'food'), pay(T, -500, 'KROKODIL'), pay(T, 900, 'PERSONA EJEMPLO', null, { is: 'ask' })] })
+  it('are right', () => {
+    const x = summaryOf(s, T, true), m = x.money!
+    expect([x.date, x.set, x.reading, x.waiting, m.today, m.week]).toEqual([T, true, true, 2, { goal: 2000, spent: 500, left: 1500 }, { from: '2026-12-21', to: '2026-12-27', goal: 18000, spent: 3000, left: 15000 }])
+    expect(m.month).toMatchObject({ month: '2026-12', everyday: 6000, bills: 70000, spent: 76000, income: 150000, expectedKept: monthFacts(s, '2026-12', T).kept })
+    expect(m.categories).toEqual([{ name: 'Groceries', month: 5500, budget: { cents: 10000, per: 'week', spent: 2500 } }, { name: 'Home and bills', month: 70000, budget: null }])
+    expect([m.days.length, m.days[0], m.days.at(-1), m.days.find((d) => d.date === '2026-12-01')]).toEqual([30, { date: '2026-11-24', spent: null }, { date: T, spent: 500 }, { date: '2026-12-01', spent: 0 }])
+  })
+  it('name no shop, person or goal, and give no amounts while they are hidden', () => {
+    const t = JSON.stringify(summaryOf(s, T, true))
+    for (const p of s.pays) expect(t).not.toContain(p.name)
+    expect(t).not.toContain('Secret')
+    expect(summaryOf({ ...s, hide: true }, T, true)).toMatchObject({ hidden: true, money: null })
+    expect(summaryOf(empty(), T, false)).toMatchObject({ set: false, reading: false, money: null })
   })
 })
 

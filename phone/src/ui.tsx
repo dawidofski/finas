@@ -1,17 +1,16 @@
 import { Component, type ReactNode } from 'react'
 import { formatEur } from '../../src/lib/money'
-import { change, current, phone } from './bridge'
+import { change } from './bridge'
 import { recurs, type Payment, type State } from './model'
-import { widgetOf } from './work'
-import { today } from './run'
+import { show } from './run'
 import { Icon } from './tile'
 
 export type Go = (to: string) => void
 export interface Screen { s: State; today: string; go: Go }
 export const changeState = { on: (): void => {} }
-/** Saves a change made on a screen, redraws it, and keeps the widget in step. */
+/** Saves a change made on a screen, redraws it, and keeps the widgets in step. */
 export function save(f: (s: State) => State): void {
-  change(f); phone.widget(JSON.stringify(widgetOf(current(), today()))); changeState.on()
+  change(f); show(); changeState.on()
 }
 
 /** 12,30 € in full, 12 € when whole euros are enough. */

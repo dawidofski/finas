@@ -22,7 +22,7 @@ public final class Wake extends BroadcastReceiver {
         }
         plan(c);
         Widget.all(c);
-        if (DAY.equals(what)) return;
+        if (DAY.equals(what) && !Share.any(c)) return; // our own widget looks the day up itself; another app's needs new totals
         Listener.nudge(c);
         PendingResult result = goAsync();
         boolean[] over = {false};
