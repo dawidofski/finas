@@ -24,9 +24,9 @@ export function readOld(bundle: unknown): Old {
   const notes = new Map(list<AnnotationRow>(b, 'annotations').map((a) => [a.transactionId, a]))
   const rules = list<SettingsRow>(b, 'settings')[0]?.categoryRules ?? []
   const known = new Set(cats.keys())
-  const own = new Set<string>(), back = new Set<string>()
+  const own = new Set<string>(), back = new Map<string, string>()
   for (const t of list<TransferRow>(b, 'transfers')) {
-    if (t.linkKind === 'refund') back.add(t.inTransactionId)
+    if (t.linkKind === 'refund') back.set(t.inTransactionId, t.outTransactionId)
     else { own.add(t.outTransactionId); own.add(t.inTransactionId) }
   }
   const made = new Map<string, Category>()
@@ -49,7 +49,7 @@ export function readOld(bundle: unknown): Old {
     const old = a?.subcategoryId ?? a?.categoryId ?? ruleCategoryFor(description, rules, known) ?? bank
     const sort = old === null ? null : cats.get(old)?.kind ?? null
     const is: Is = own.has(t.id) || kind === 'internal' || kind === 'roundup' || sort === 'internal' || sort === 'savings' ? 'own' : cents < 0 ? 'spend' : back.has(t.id) ? 'back' : kind === 'income' ? 'income' : 'back'
-    pays.push({ id: `old.${t.id}`, at: `${a?.dateOverride ?? t.valueDate}T12:00`, cents, name: rowName(description), key: keyOf(description), cat: is === 'spend' ? catOf(old) ?? 'other' : null, is, src: 'old' })
+    pays.push({ id: `old.${t.id}`, at: `${a?.dateOverride ?? t.valueDate}T12:00`, cents, name: rowName(description), key: keyOf(description), cat: is === 'spend' ? catOf(old) ?? 'other' : null, is, src: 'old', ...(is === 'back' && back.has(t.id) ? { of: `old.${back.get(t.id)}` } : {}) })
   }
   if (pays.length === 0) return { ok: false, why: 'There are no payments in this backup.' }
   const dates = pays.map(day).sort()

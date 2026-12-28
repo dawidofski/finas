@@ -46,7 +46,7 @@ jobs:
           sleep 8; pgrep -f 'avd phone' > /dev/null || { cat shots/emulator.log; exit 1; }
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           sleep 10
-          timeout 600 node phone/android/test/emulator.mjs /tmp/app.apk /tmp/test.apk shots
+          timeout 900 node phone/android/test/emulator.mjs /tmp/app.apk /tmp/test.apk shots
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: test, path: shots }

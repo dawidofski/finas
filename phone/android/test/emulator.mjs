@@ -10,6 +10,8 @@ const state = () => { const t = sh(`run-as ${me} cat files/state.json 2>/dev/nul
 const post = (id, title, text) => sh(`cmd notification post -S bigtext -t '${title}' '${id}' '${text}' > /dev/null`)
 const wallet = (title, text) => sh(`am broadcast -f 32 -n ${me}.test/${me}.Wallet --es title '${title}' --es text '${text}' > /dev/null`)
 const reader = (more = '') => { const t = sh(`am broadcast -f 32 -n ${me}.test/${me}.Reader ${more}`), m = /data="(.*)"/s.exec(t), [status, json] = (m?.[1] ?? t).split('~'); return { status, json: json?.startsWith('{') ? JSON.parse(json) : null, raw: t } }
+/** What the other app gets at a path that has rows: how the answer is, what is said about it, and the rows. */
+const rows = (path, more = '') => { const t = sh(`am broadcast -f 32 -n ${me}.test/${me}.Reader --es path '${path}' ${more}`), l = (/data="(.*)"/s.exec(t)?.[1] ?? t).split('~'), all = []; for (let i = 0; i + 2 < l.length; i += 3) all.push({ status: l[i], json: l[i + 1].startsWith('{') ? JSON.parse(l[i + 1]) : null, at: Number(l[i + 2]) }); return { status: all[0]?.status, head: all[0]?.json, items: all.slice(1), raw: t } }
 const fail = (m) => { throw new Error(m) }
 const ok = (m, b) => { if (!b) fail(m); console.log('ok   ' + m) }
 const until = async (m, f, s = 25) => { let last; for (let i = 0; i < s * 2; i++) { try { last = await f(); if (last) { console.log('ok   ' + m); return last } } catch (e) { last = e } await wait(500) } fail(`${m} (${last})`) }
@@ -133,7 +135,43 @@ try {
   await until('a new payment reaches it', () => reader().json?.money.month.spent === spentNow + 110); await until('and it is told of the change', () => adb('logcat', '-d', '-s', 'reader').includes('told of a change'), 60)
   ok('it cannot write', /UnsupportedOperation|Read only/.test(sh('content delete --uri content://io.github.dawidofski.finas.share/summary 2>&1 || true')))
   ok('a third app is not let in with it', sh('content query --uri content://io.github.dawidofski.finas.share/summary 2>&1 || true').includes('not_allowed'))
-  launch(); await page('location.hash="share"'); await wait(500); await page(`document.querySelector('[aria-label="Share totals with Life Widget"]').click()`); await wait(300); ok('switched off, it gets nothing again', reader().status === 'not_allowed' && reader().json === null)
+  // Single payments: a switch of their own.
+  const paths = ['payments', 'recurring', 'cover']
+  ok('allowed for the totals only, it gets no single payment', paths.every((p) => { const r = rows(p); return r.status === 'not_allowed' && r.head === null && r.items.length === 0 }))
+  const flick = (label) => page(`document.querySelector('[aria-label="${label}"]').click()`), PAYS = 'Also share single payments with Life Widget'
+  await page(`(()=>{const s=JSON.parse(Phone.load());s.pays.push({id:'old.x',at:'2025-03-04T12:00',cents:-1999,name:'Tienda Antigua',key:'TIENDA ANTIGUA',cat:'shop',is:'spend',src:'old'});s.cover.unshift({from:'2025-03-01',to:'2025-03-31',old:true});return Phone.save(JSON.stringify(s),Phone.rev())})()`)
+  launch(); await page('location.hash="share"'); await wait(500); await flick(PAYS); await shot('4-share-payments')
+  const every = await until('with the second switch on, it gets them', () => { const r = rows('payments', '--es changes 1'); return r.status === 'ok' && r }), mine = state().pays
+  ok('every one of them, with the right amount', every.head.v === 1 && every.head.count === mine.length && every.items.length === mine.length && mine.every((p) => every.items.some((r) => r.status === 'item' && r.json.id === p.id && r.json.cents === p.cents && r.json.name === p.name)))
+  ok('but not what the bank wrote', mine.every((p) => !p.raw?.[1] || !every.raw.includes(p.raw[1])))
+  const imported = rows('payments?from=2025-03-04&to=2025-03-04').items; ok('an imported one says its time is not real', imported.length === 1 && imported[0].json.src === 'import' && imported[0].json.timeKnown === false && every.head.first === '2025-03-04' && every.head.timesFrom > '2025-03-04')
+  const seen = rows('cover'); ok('the days it could not see are named', seen.status === 'ok' && seen.head.reading === true && seen.items.some((r) => r.json.from === '2025-04-01' && r.json.why === 'gap') && seen.items.some((r) => r.json.from === null))
+  ok('and what is recurring can be asked for', rows('recurring').status === 'ok')
+  ok('nothing changed since then', rows(`payments?changedSince=${every.head.moment}`).items.length === 0)
+  ok('a third app gets none of it', paths.every((p) => sh(`content query --uri content://io.github.dawidofski.finas.share/${p} 2>&1 || true`).includes('not_allowed')))
+  home(); adb('logcat', '-c'); post('buy', 'Compra', 'Compra de 33,30 € en ZAPATOS NORTE'); await until('a new payment comes as a change', () => { const r = rows(`payments?changedSince=${every.head.moment}`).items; return r.length === 1 && r[0].json.cents === -3330 && r[0].json.timeKnown === true })
+  await until('and it is told', () => adb('logcat', '-d', '-s', 'reader').includes('told of a payment'), 60)
+  const bought = state().pays.find((p) => p.cents === -3330).id, then = rows('payments').head.moment
+  post('return', 'Devolución', 'Devolución de compra de 33,30 € en ZAPATOS NORTE'); const back = await until('a refund names its purchase', () => rows(`payments?changedSince=${then}`).items.map((r) => r.json).find((p) => p.kind === 'refund' && p.cents === 3330 && p.refundOf === bought))
+  await until('and the totals say what came back, without taking it off', () => { const m = reader().json?.money; return m && m.refunded.today === 3330 && m.month.spent === spentNow + 110 + 3330 })
+  const last = rows('payments').head.moment
+  launch(); await page(`location.hash='payment/'+encodeURIComponent(${JSON.stringify(back.id)})`); await wait(500); await press('Delete this payment'); await wait(200); await press('Delete it')
+  await until('a deleted one is told as deleted, without its shop', () => { const r = rows(`payments?changedSince=${last}`).items.find((x) => x.status === 'deleted'); return r && r.json.id === back.id && r.json.deleted === true && !('name' in r.json) && !('cents' in r.json) })
+  ok('and is not among the payments', rows('payments').items.every((r) => r.json.id !== back.id))
+  const old = Date.now() - 61 * 864e5; sh(`run-as ${me} sqlite3 databases/share "UPDATE pay SET changed=${old} WHERE gone=1"`)
+  launch(); await page(`location.hash='payment/'+encodeURIComponent(${JSON.stringify(bought)})`); await wait(500); await press('Impulse')
+  await until('what the owner says about a payment is shared', () => rows('payments').items.some((r) => r.json.id === bought && r.json.tags.includes('impulse')))
+  ok('two months later the deletion can still be asked for', rows(`payments?changedSince=${old - 1}`).items.some((r) => r.status === 'deleted' && r.json.id === back.id))
+  await page('location.hash="sources"'); await wait(500); await flick('Hide amounts'); await wait(500)
+  ok('with amounts hidden, there is nothing to read', paths.every((p) => { const r = rows(p); return r.status === 'hidden' && r.head === null && r.items.length === 0 }) && reader().json.money === null)
+  await flick('Hide amounts'); await until('and shown again, there is', () => rows('payments').status === 'ok'); home(); await wait(1000)
+  // As if they were worked out yesterday: the file is changed while the app is not running.
+  const [day0, day1] = [0, 1].map((n) => sh(`date -d @$(( $(date +%s) - ${n} * 86400 )) +%F`).trim())
+  sh(`run-as ${me} sh -c 'kill -9 $(pidof ${me}); sleep 0.3; sed -i s/${day0}/${day1}/g shared_prefs/share.xml'`)
+  const stale = reader(), stale2 = rows('payments'); ok(`on a new day, yesterday is not given out (${stale.status}, ${stale2.status})`, stale.status === 'not_ready' && stale.json === null && (stale2.status === 'not_ready' || stale2.head.date === day0))
+  await until('and today is, once it is worked out', () => { const r = reader(), p = rows('payments'); return r.status === 'ok' && r.json.date === day0 && p.status === 'ok' && p.head.date === day0 }, 60)
+  launch(); await page('location.hash="share"'); await wait(500); await flick(PAYS); await wait(300); ok('the second switch off leaves the totals', rows('payments').status === 'not_allowed' && reader().status === 'ok'); await flick(PAYS); await wait(300)
+  launch(); await page('location.hash="share"'); await wait(500); await page(`document.querySelector('[aria-label="Share totals with Life Widget"]').click()`); await wait(300); ok('both off with the first', rows('payments').status === 'not_allowed'); ok('switched off, it gets nothing again', reader().status === 'not_allowed' && reader().json === null)
   launch(); await page('location.hash="backup"'); await wait(500)
   await page(`(async()=>{const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}))};for(const e of document.querySelectorAll('input[type=password]'))set(e,'invented words for a test')})()`)
   await press('Save to a file'); await wait(4000); ok('Android asks where to save', await tap(/^save$/i))

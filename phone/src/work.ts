@@ -158,6 +158,14 @@ export function setCategory(s: State, id: string, cat: string, today: string): S
     }),
   }
 }
+/** Payments to look back on: a week old or more, above the owner's amount, no fixed cost, not answered. After five weeks they are let go. */
+export const worthDue = (s: State, today: string): Payment[] => {
+  const over = s.worthOver, from = addDays(today, -35), to = addDays(today, -7)
+  return over === null ? [] : s.pays.filter((p) => isDaily(s, p) && -p.cents > over && p.worth === undefined && day(p) >= from && day(p) <= to).sort((a, b) => (a.at < b.at ? -1 : 1))
+}
+/** Changes what the owner said about one payment. Undefined takes it back. */
+export const note = (s: State, id: string, what: { plan?: Payment['plan'] | undefined; worth?: Payment['worth'] | undefined }): State =>
+  ({ ...s, pays: s.pays.map((p) => { if (p.id !== id) return p; const { plan, worth, ...rest } = { ...p, ...what }; return { ...rest, ...(plan ? { plan } : {}), ...(worth ? { worth } : {}) } }) })
 export const isPerson = (p: Payment): boolean => /^(BIZUM|TRANSFERENCIA)\b/.test(p.key)
 
 /** The owner says what money in (or out) was. Remembered for the sender, so it is asked once. */

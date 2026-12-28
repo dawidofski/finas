@@ -23,11 +23,17 @@ export interface Payment {
   raw?: [string, string]
   /** Who told of it, when that was not ING. */
   from?: 'wallet'
+  /** Money back only: the purchase it gives back, when the web app had them linked. */
+  of?: string
+  /** The owner's own words about it, both optional. */
+  plan?: 'planned' | 'impulse'
+  worth?: Worth
   /** The same payment as the other app told it. It is counted once; this is kept so the owner can say they were two. */
   twin?: Payment
   /** The owner said this is not the same as another payment, so it is never joined to one again. */
   alone?: true
 }
+export type Worth = 'yes' | 'no' | 'skip'
 export type Per = 'day' | 'week' | 'month' | 'year'
 /** `per` is what the budget is for; a month when it is absent. */
 export interface Category { id: string; name: string; color: Color; budget: number | null; per?: Per; fixed: boolean }
@@ -65,6 +71,8 @@ export interface State {
   score: Record<string, [number, number]>
   /** Read Google Wallet's notifications as well as ING's. */
   wallet: boolean
+  /** A week after a payment above this that was not a fixed cost, ask whether it was worth it. Null: never ask. */
+  worthOver: number | null
   hide: boolean
   tell: boolean
   told: string[]
@@ -85,7 +93,7 @@ export const CATS: Category[] = [
 
 export const empty = (): State => ({
   v: 1, set: false, goal: { wd: 2500, we: 4500 }, follow: true, tilt: null, saved: null, target: null, cats: CATS.map((c) => ({ ...c })), pays: [], unread: [], taught: [],
-  places: {}, subs: {}, cover: [], last: 0, score: {}, wallet: false, hide: false, tell: true, told: [], pass: null, backedUp: null,
+  places: {}, subs: {}, cover: [], last: 0, score: {}, wallet: false, worthOver: null, hide: false, tell: true, told: [], pass: null, backedUp: null,
 })
 
 export const recurs = (s: State, key: string): boolean => (s.subs[key] ?? 'no') !== 'no'

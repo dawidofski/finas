@@ -6,35 +6,39 @@ import { budgetGoal, followBudgets, forecast, FORECAST_DAYS, goalOf } from './fi
 import { CATS, type Per, type State } from './model'
 import { addOld, putBack, readOld } from './old'
 import { addCategory } from './work'
-import { BACKUP, backupText, catchUp } from './run'
+import { BACKUP, backupText, catchUp, show } from './run'
 import { Icon } from './tile'
 import { Back, changeState, date, eur, save, Switch, typed, type Screen } from './ui'
 
 export function Sources({ s, go }: Screen) {
-  const st = status(), on = askers().filter((a) => a.on).map((a) => a.name), [no, setNo] = useState(false), [lost, setLost] = useState(false)
+  const st = status(), apps = askers().filter((a) => a.on), on = apps.map((a) => a.name), full = apps.filter((a) => a.pays).map((a) => a.name), [no, setNo] = useState(false), [lost, setLost] = useState(false)
   useEffect(() => { const on = (e: Event): void => { if ((e as CustomEvent<[string]>).detail[0] === 'nowidget') setNo(true); if ((e as CustomEvent<[string]>).detail[0] === 'nobrowser') setLost(true) }; addEventListener('phone', on); return () => removeEventListener('phone', on) }, [])
   const one = (name: string, text: string, on: boolean, tap: () => void) => <div style={{ display: 'flex', gap: 16, alignItems: 'center', padding: '14px 0' }}><div style={{ flex: 1 }}><b>{name}</b><p className="soft sm">{text}</p></div><Switch on={on} label={name} tap={tap} /></div>
   return (
-    <><Back title="Settings" /><p className="soft">Nothing leaves this phone. The app has no internet access.{on.length > 0 && ` Your totals are shared with ${on.join(' and ')}.`}</p>
+    <><Back title="Settings" /><p className="soft">Nothing leaves this phone. The app has no internet access.{on.length > 0 && ` Your totals are shared with ${on.join(' and ')}.`}{full.length > 0 && ` ${full.join(' and ')} also ${full.length === 1 ? 'gets' : 'get'} every single payment.`}</p>
       {one('Read ING notifications', st.access ? `${s.wallet ? 'Only ING and Google Wallet are read.' : 'Only ING is read.'} Every other app is dropped unread.` : 'Off: payments are not being counted.', st.access, () => phone.ask('access'))}
       {one('Read Google Wallet too', !st.wallet ? 'Google Wallet was not found on this phone.' : 'For payments with your phone. When ING tells of the same one, it is counted once.', s.wallet, () => { save((x) => ({ ...x, wallet: !x.wallet })); catchUp(); changeState.on() })}
       {one('Tell me after each payment', st.tell ? 'With what is left for today.' : 'Android does not allow it yet. Tap to change that.', s.tell && st.tell, () => { if (!st.tell) { phone.ask('notify'); if (!s.tell) save((x) => ({ ...x, tell: true })) } else save((x) => ({ ...x, tell: !x.tell })) })}
       {one('Hide amounts', 'In the widget, in notifications and in the app. Open a payment to see its amount.', s.hide, () => save((x) => ({ ...x, hide: !x.hide })))}
+      {one('Ask if it was worth it', 'A week after a bigger payment, on Today. Never in a notification.', s.worthOver !== null, () => save((x) => ({ ...x, worthOver: x.worthOver === null ? 3000 : null })))}
+      {s.worthOver !== null && <label className="field" style={{ marginTop: 0 }}><span>For payments above, in €</span><input type="text" inputMode="decimal" defaultValue={eur(s.worthOver, true).replace(/[^\d.,]/g, '')} onChange={(e) => { const v = typed(e.target.value); if (v !== null) save((x) => ({ ...x, worthOver: v })) }} /></label>}
       <div className="white"><button className="menu" onClick={() => phone.ask('widget')}>Put the widget on the home screen</button>{no && <p className="sm">Your home screen does not take it from here. Hold an empty spot on it, choose Widgets, then Finance.</p>}<button className="menu" onClick={() => go('goal')}>Goals and savings</button><button className="menu" onClick={() => go('cats')}>Categories and budgets</button><button className="menu" onClick={() => go('learned')}>What it has learned</button><button className="menu" onClick={() => go('share')}>Share totals with another app</button><button className="menu" onClick={() => go('backup')}>Backup, and payments from the web app</button></div>
       <h2>Update</h2><p className="soft sm">You have version {st.version}. Your browser downloads the newest one, because this app has no internet access. Open the download and tap Update. Your payments stay.</p><button className="main" style={{ marginTop: 12 }} onClick={() => phone.ask('update')}>Update app</button>{lost && <p className="sm" style={{ marginTop: 8 }}>No browser was found on this phone.</p>}</>
   )
 }
 
-/** Which other apps on this phone may read the totals. None can until it is switched on here. */
+/** Which other apps on this phone may read the totals, and which of those the single payments too. None can until it is switched on here. */
 export function Share({ s }: Screen) {
   const list = askers()
   return (
     <><Back title="Share totals" /><p className="soft">For another app on this phone, such as a widget that shows more than money. It gets nothing until you switch it on.</p>
       {list.length === 0 && <div className="band"><p><b>No app has asked yet.</b></p><p className="sm">Open the other app and connect it to Finance. It is listed here after that.</p></div>}
-      {list.map((a) => <div key={a.id} style={{ display: 'flex', gap: 16, alignItems: 'center', padding: '14px 0' }}><div style={{ flex: 1, minWidth: 0 }}><b>{a.name}</b><p className="soft sm" style={{ overflowWrap: 'anywhere' }}>{a.id}</p></div><Switch on={a.on} label={`Share totals with ${a.name}`} tap={() => { phone.allow(a.id, !a.on); changeState.on() }} /></div>)}
-      {s.hide && <p>Hide amounts is on, so no amounts are shared.</p>}
+      {list.map((a) => <div key={a.id}><div style={{ display: 'flex', gap: 16, alignItems: 'center', padding: '14px 0' }}><div style={{ flex: 1, minWidth: 0 }}><b>{a.name}</b><p className="soft sm" style={{ overflowWrap: 'anywhere' }}>{a.id}</p></div><Switch on={a.on} label={`Share totals with ${a.name}`} tap={() => { phone.allow(a.id, !a.on); changeState.on() }} /></div>
+        {a.on && <div style={{ display: 'flex', gap: 16, alignItems: 'center', padding: '0 0 14px 16px' }}><div style={{ flex: 1, minWidth: 0 }}><b>Also share single payments</b><p className="soft sm">Every payment, with the shop or person.</p></div><Switch on={a.pays} label={`Also share single payments with ${a.name}`} tap={() => { phone.allowPays(a.id, !a.pays); show(); changeState.on() }} /></div>}</div>)}
+      {s.hide && <p>Hide amounts is on, so no amounts and no payments are shared.</p>}
       <h2>What it gets</h2><p>What you spent per day, week and month, your goals and budgets with their category names, income, savings, what recurring payments come to, and the date and amount of the next one.</p>
-      <h2>What it never gets</h2><p>The payments you made, shops, people, or what ING wrote.</p>
+      <h2>With single payments on</h2><p>Also every payment, old ones too: when, how much, the shop or person, its category, and what you said about it. Also your subscriptions and bills, and the days Finance could not see.</p>
+      <h2>What it never gets</h2><p>What ING wrote, or the name of what you save for.</p>
       <p className="soft sm" style={{ marginTop: 16 }}>Finance cannot go online, but the other app might. Only switch on one you trust.</p></>
   )
 }

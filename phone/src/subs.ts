@@ -21,14 +21,14 @@ function after(date: string, every: Sub['every'], usual: number): string {
   return `${String(Math.floor(at / 12)).padStart(4, '0')}-${String((at % 12) + 1).padStart(2, '0')}-${String(Math.min(usual, end)).padStart(2, '0')}`
 }
 
-/** What is paid again and again: what the owner confirmed, and what is worth asking about. A charge long overdue has stopped and is left out. */
-export function subscriptions(s: State, today: string): { subs: Sub[]; maybe: Maybe[]; bills: Sub[] } {
+/** What is paid again and again: what the owner confirmed, and what is worth asking about. A charge long overdue has stopped: it is in `over` only. */
+export function subscriptions(s: State, today: string): { subs: Sub[]; maybe: Maybe[]; bills: Sub[]; over: Sub[] } {
   const spends = sorted(s.pays).filter((p) => p.is === 'spend' && p.cents < 0)
   const byKey = new Map<string, typeof spends>()
   for (const p of spends) byKey.set(p.key, [...(byKey.get(p.key) ?? []), p])
   const found = new Map(detectRecurring(spends.map((p) => ({ merchantId: p.key, valueDate: day(p), amountCents: p.cents })))
     .filter((d) => d.frequency !== 'irregular').sort((a, b) => (a.lastSeenDate < b.lastSeenDate ? -1 : 1)).map((d) => [d.merchantId, d]))
-  const subs: Sub[] = [], maybe: Maybe[] = [], bills: Sub[] = []
+  const subs: Sub[] = [], maybe: Maybe[] = [], bills: Sub[] = [], over: Sub[] = []
   for (const [key, list] of byKey) {
     const last = list[list.length - 1]
     if (!last || s.subs[key] === 'no') continue
@@ -44,9 +44,9 @@ export function subscriptions(s: State, today: string): { subs: Sub[]; maybe: Ma
     if (recurs(s, key) || (bill && (d || twice))) {
       const usual = Math.max(...list.slice(-3).map((p) => Number(day(p).slice(8))))
       const next = after(day(last), every, every === 'month' && usual - Number(day(last).slice(8)) <= 3 ? usual : Number(day(last).slice(8)))
-      if (daysBetween(next, today) > DAYS[every] / 2 + 5) continue
       const was = prev && Math.abs(prev.cents - last.cents) >= 20 && Math.abs(prev.cents - last.cents) * 2 <= cents ? -prev.cents : null
-      ;(recurs(s, key) ? subs : bills).push({ key, name: last.name, cents, every, last: day(last), next, was, perMonth: perMonth(cents, every) })
+      const stopped = daysBetween(next, today) > DAYS[every] / 2 + 5
+      ;(stopped ? over : recurs(s, key) ? subs : bills).push({ key, name: last.name, cents, every, last: day(last), next, was, perMonth: perMonth(cents, every) })
       continue
     }
     if (daysBetween(day(last), today) > 40 && !(every === 'year')) continue
@@ -55,5 +55,5 @@ export function subscriptions(s: State, today: string): { subs: Sub[]; maybe: Ma
     if ((d && !everyday) || (twice && !everyday) || (SUBSCRIPTION.test(key) && list.length <= 2)) maybe.push({ key, name: last.name, cents, dates: list.slice(-3).map(day) })
   }
   const soon = (a: Sub, b: Sub) => (a.next < b.next ? -1 : 1)
-  return { subs: subs.sort(soon), maybe, bills: bills.sort(soon) }
+  return { subs: subs.sort(soon), maybe, bills: bills.sort(soon), over }
 }

@@ -16,6 +16,9 @@ export interface Phone {
   share(json: string): void
   apps(): string
   allow(id: string, on: boolean): void
+  /** The single payments, for the apps with the second switch on. */
+  detail(json: string): void
+  allowPays(id: string, on: boolean): void
   tell(json: string): void
   untell(id: string): void
   status(): string
@@ -28,13 +31,13 @@ export interface Phone {
 }
 export interface Status { access: boolean; bank: boolean; wallet: boolean; version: string; tell: boolean; widget: boolean; now: string }
 /** Another app that asked for the totals. */
-export interface Asker { id: string; name: string; on: boolean }
+export interface Asker { id: string; name: string; on: boolean; /** Single payments as well. */ pays: boolean }
 declare global { interface Window { Phone?: Phone; onPhone?: (what: string, data?: string) => void } }
 
 /** In a browser, for working on the screens: the same calls, kept in this tab only. */
 function pretend(): Phone {
   let rev = 0, kept = ''
-  const w = window as unknown as { pretend?: { notices?: Notice[]; status?: Partial<Status>; told?: Tell[]; widget?: unknown; file?: string; share?: unknown; apps?: Asker[] } }
+  const w = window as unknown as { pretend?: { notices?: Notice[]; status?: Partial<Status>; told?: Tell[]; widget?: unknown; file?: string; share?: unknown; detail?: unknown; apps?: Asker[] } }
   w.pretend ??= {}
   const p = w.pretend
   const pad = (x: number): string => String(x).padStart(2, '0')
@@ -43,7 +46,7 @@ function pretend(): Phone {
   return {
     load: () => kept, rev: () => rev, save: (j, r) => { if (r !== rev) return -1; kept = j; return ++rev },
     notices: (after) => JSON.stringify((p.notices ?? []).filter((n) => n.n > after)), actions: () => '[]',
-    wallet: () => {}, widget: (j) => { p.widget = JSON.parse(j) }, share: (j) => { p.share = JSON.parse(j) }, apps: () => JSON.stringify(p.apps ?? []), allow: (id, on) => { p.apps = (p.apps ?? []).map((a) => (a.id === id ? { ...a, on } : a)) }, tell: (j) => { (p.told ??= []).push(JSON.parse(j) as Tell) }, untell: () => {},
+    wallet: () => {}, widget: (j) => { p.widget = JSON.parse(j) }, share: (j) => { p.share = JSON.parse(j) }, apps: () => JSON.stringify(p.apps ?? []), allow: (id, on) => { p.apps = (p.apps ?? []).map((a) => (a.id === id ? { ...a, on, pays: on && a.pays } : a)) }, detail: (j) => { p.detail = JSON.parse(j) }, allowPays: (id, pays) => { p.apps = (p.apps ?? []).map((a) => (a.id === id ? { ...a, pays: a.on && pays } : a)) }, tell: (j) => { (p.told ??= []).push(JSON.parse(j) as Tell) }, untell: () => {},
     status: () => JSON.stringify({ access: true, bank: true, wallet: true, version: '1.0', tell: true, widget: false, now, ...p.status }), ask: () => {},
     saveFile: (_, text) => { p.file = text }, overwrite: () => false, openFile: () => { if (p.file) window.onPhone?.('file', p.file) }, done: () => {},
   }

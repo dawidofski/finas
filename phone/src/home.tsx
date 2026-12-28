@@ -3,7 +3,7 @@ import { addDays, budgetGoal, daysBetween, daysOf, forecast, goalOf, isDaily, kn
 import { status, phone } from './bridge'
 import { compare, endOf, startOf, total } from './periods'
 import { day, sorted, type Per, type State } from './model'
-import { apply } from './work'
+import { apply, note, worthDue } from './work'
 import { Art, Tile } from './tile'
 import { Back, date, eur, month, Num, Row, save, Switch, typed, weekday, type Screen } from './ui'
 
@@ -61,6 +61,7 @@ export function Home({ s, today, go }: Screen) {
   const budgets = s.cats.map((c) => ({ c, per: c.budget === null ? 'month' as const : c.per ?? 'month' })).map(({ c, per }) => ({ c, per, pace: times[per].pace, v: -times[per].pays.filter((p) => p.cat === c.id).reduce((a, p) => a + p.cents, 0) })).filter((b) => b.v > 0 || b.c.budget !== null)
   const newest = sorted(s.pays).filter((p) => p.src !== 'old').reverse().slice(0, 4)
   const hid = s.unread.filter((u) => u.hidden), odd = s.unread.filter((u) => !u.hidden)
+  const due = worthDue(s, today)[0]
   const asking = s.pays.filter((p) => p.is === 'ask' || (p.is === 'spend' && p.cat === null)).length
   return (
     <>
@@ -83,6 +84,7 @@ export function Home({ s, today, go }: Screen) {
         {budgets.map(({ c, v, per, pace }) => <div key={c.id} style={{ margin: '14px 0' }}><div className="row"><span>{c.name} <span className="soft sm">{per === 'day' ? 'today' : `this ${per}`}</span></span><span className="r sm"><b><Money s={s} cents={v} whole /></b>{c.budget !== null && (v > c.budget && !s.hide ? <span style={{ color: 'var(--clay2)', fontWeight: 600 }}>, {eur(v - c.budget, true)} over</span> : <span className="soft"> of {eur(c.budget, true)}</span>)}</span></div>
           {c.budget !== null && <div className="bar" style={{ ['--c' as string]: `var(--${c.color})`, marginTop: 6 }}><i style={{ width: `${Math.min(100, c.budget > 0 ? (v / c.budget) * 100 : 100)}%` }} />{!c.fixed && per !== 'day' && <b style={{ left: `${pace * 100}%` }} />}</div>}</div>)}
         {budgets.some((b) => b.c.budget !== null && !b.c.fixed) ? <p className="soft sm">The line marks today. Left of it, you are on pace.</p> : <button className="link" onClick={() => go('cats')}>Set budgets</button>}</div>
+      {due && <><h2>Was it worth it?</h2><p><b>{due.name}</b>, <Money s={s} cents={-due.cents} /> on {date(day(due))}.</p><div className="chips wrap" style={{ marginTop: 10 }}>{([['yes', 'Yes'], ['no', 'No'], ['skip', 'Skip']] as const).map(([k, t]) => <button key={k} className="chip" onClick={() => save((x) => note(x, due.id, { worth: k }))}>{t}</button>)}</div></>}
       <div className="row"><h2>Just in</h2>{asking > 0 && <span className="sm soft">{asking} to answer</span>}</div>
       {newest.length === 0 && <p className="soft">Nothing yet. The next notification of a payment shows up here.</p>}
       {newest.map((p) => <div key={p.id}><Row s={s} p={p} go={go} />

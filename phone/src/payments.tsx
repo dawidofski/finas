@@ -5,8 +5,9 @@ import { guess, keyOf } from './guess'
 import { subscriptions } from './subs'
 import { day, hour, recurs, sorted, type Every, type Is, type Payment, type State } from './model'
 import { amountOf, looksLikeAmount, read, teach, words } from './read'
-import { addCategory, fillIn, isPerson, readAgain, setCategory, setIs, split, turn, unreadAgain } from './work'
+import { addCategory, fillIn, isPerson, note, readAgain, setCategory, setIs, split, turn, unreadAgain, worthDue } from './work'
 import { phone, status } from './bridge'
+import { isDelivery } from './detail'
 import { Icon } from './tile'
 import { Back, Chip, date, eur, look, month, Num, Row, save, typed, weekday, type Screen } from './ui'
 
@@ -114,10 +115,12 @@ export function Detail({ s, today, go, id }: Screen & { id: string }) {
   const is = (v: Is | 'in' | 'out'): void => { save((x) => (v === 'in' ? turn(x, p.id, 'income') : v === 'out' ? turn(x, p.id, 'spend') : setIs(x, p.id, v))); phone.untell(p.id) }
   return (
     <><Back title={p.name} />
-      <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}><Icon of={l.icon} color={l.color} size={52} /><div><Num size={36}>{p.cents > 0 ? '+' : ''}{eur(p.cents > 0 ? p.cents : -p.cents)}</Num><p className="soft sm" style={{ marginTop: 6 }}>{weekday(day(p))} {date(day(p))}{p.src === 'old' ? '' : `, ${p.at.slice(11)}`}</p></div></div>
+      <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}><Icon of={l.icon} color={l.color} size={52} /><div><Num size={36}>{p.cents > 0 ? '+' : ''}{eur(p.cents > 0 ? p.cents : -p.cents)}</Num><p className="soft sm" style={{ marginTop: 6 }}>{weekday(day(p))} {date(day(p))}{p.src === 'old' ? '' : `, ${p.at.slice(11)}`}{isDelivery(p) ? ', food delivery' : ''}</p></div></div>
       {odd && <p style={{ marginTop: 14 }}>You usually pay about {eur(odd.usual)}.</p>}
       {p.is === 'spend' && <><h2>What kind of place is it?</h2><Pick s={s} on={p.cat} tap={(c) => { save((x) => setCategory(x, p.id, c, today)); phone.untell(p.id) }} />
         <p className="sm soft" style={{ marginTop: 10 }}>{p.sure !== undefined ? `This was a guess, ${p.sure}% sure. Tap to confirm or change it.` : isPerson(p) ? 'Only for this payment: money sent to a person can be for anything.' : `Every ${p.name} payment follows this answer.`}</p></>}
+      {isDaily(s, p) && <><h2>Planned or impulse?</h2><div className="chips wrap">{([['planned', 'Planned'], ['impulse', 'Impulse']] as const).map(([k, t]) => <Chip key={k} on={p.plan === k} tap={() => save((x) => note(x, p.id, { plan: p.plan === k ? undefined : k }))}>{t}</Chip>)}</div></>}
+      {p.is === 'spend' && (p.worth !== undefined || worthDue(s, today).some((x) => x.id === p.id)) && <><h2>Worth it?</h2><div className="chips wrap">{([['yes', 'Yes'], ['no', 'No'], ['skip', 'Skip']] as const).map(([k, t]) => <Chip key={k} on={p.worth === k} tap={() => save((x) => note(x, p.id, { worth: p.worth === k ? undefined : k }))}>{t}</Chip>)}</div></>}
       <h2>{p.cents > 0 ? 'What was this money?' : 'Is it spending?'}</h2><div className="chips wrap">{(p.cents > 0 ? ([['income', 'Income'], ['back', 'Paid back'], ['own', 'From my own account'], ['out', 'No, I paid this']] as const) : ([['spend', 'Yes'], ['in', 'No, it is income'], ['own', 'No, to my own account']] as const)).map(([k, t]) => <Chip key={k} on={p.is === k} tap={() => is(k)}>{t}</Chip>)}</div>
       {p.is === 'spend' && <><h2>Is it recurring?</h2><div className="chips wrap">{([['no', 'No'], ['week', 'Every week'], ['month', 'Every month'], ['quarter', 'Every 3 months'], ['year', 'Every year']] as const).map(([k, t]) => <Chip key={k} on={often === k} tap={() => save((x) => ({ ...x, subs: { ...x.subs, [p.key]: k } }))}>{t}</Chip>)}</div>
         {often !== 'no' && <p className="sm soft" style={{ marginTop: 10 }}>Every {p.name} payment is kept out of the daily goal, and listed under Patterns, Subscriptions.</p>}</>}
@@ -188,7 +191,7 @@ export function Cash({ s, today, go }: Screen) {
   const [text, setText] = useState(''), [name, setName] = useState(''), [cat, setCat] = useState<string | null>(null), cents = typed(text), who = name.trim() || 'Cash'
   const add = (): void => {
     if (!cents) return
-    save((x) => { const key = keyOf(who); return { ...x, pays: [...x.pays, { id: `cash.${Date.now()}`, at: status().now.slice(0, 16), cents: -cents, name: who, key, cat: cat ?? guess(x, key, who)?.cat ?? 'other', is: 'spend', src: 'cash' }] } })
+    save((x) => { const key = keyOf(who), g = cat === null ? guess(x, key, who) : null; return { ...x, pays: [...x.pays, { id: `cash.${Date.now()}`, at: status().now.slice(0, 16), cents: -cents, name: who, key, cat: cat ?? g?.cat ?? 'other', ...(g?.sure === undefined ? {} : { sure: g.sure }), is: 'spend', src: 'cash' }] } })
     go('home')
   }
   return (

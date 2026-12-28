@@ -1,7 +1,8 @@
 import { encryptBundle } from '../../src/db/encryptedBackup'
 import type { Bundle } from '../../src/db/backup'
 import { formatEur } from '../../src/lib/money'
-import { change, current, phone, status } from './bridge'
+import { askers, change, current, phone, status } from './bridge'
+import { detailOf } from './detail'
 import { followBudgets } from './figures'
 import type { State } from './model'
 import { summaryOf } from './share'
@@ -9,11 +10,12 @@ import { apply, morning, READER, rescue, take, tellPayment, watch, widgetOf, typ
 
 export const today = (): string => status().now.slice(0, 10)
 
-/** The app's own widget, and the totals other apps may read. */
+/** The app's own widget, the totals other apps may read, and the single payments if one of them may have those. */
 export function show(): void {
   const s = current(), st = status(), day = st.now.slice(0, 10)
   phone.widget(JSON.stringify(widgetOf(s, day)))
   phone.share(JSON.stringify(summaryOf(s, day, st.access)))
+  if (askers().some((a) => a.on && a.pays)) phone.detail(JSON.stringify(detailOf(s, day, st.access)))
 }
 
 /** Takes in what is new, answers taps on notifications, tells the owner, and redraws the widget. The same with the app open or closed. */

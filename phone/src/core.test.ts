@@ -4,12 +4,13 @@ import { bars, byCategory, compare, total } from './periods'
 import { budgetGoal, followBudgets, forecast, goalOf, incomeMonth, monthFacts, savedNow, streak, unusual, weekend, weekOf } from './figures'
 import { keyOf } from './guess'
 import { empty, type Payment, type State } from './model'
+import { detailOf, isDelivery, unseen, type Detail } from './detail'
 import { addOld, putBack, readOld } from './old'
 import { chance, patterns } from './patterns'
 import { read, teach } from './read'
 import { summaryOf } from './share'
 import { subscriptions } from './subs'
-import { addCategory, apply, fillIn, morning, readAgain, rescue, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, type Notice } from './work'
+import { addCategory, apply, fillIn, morning, note, readAgain, rescue, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, worthDue, type Notice } from './work'
 
 // Every name, amount and sentence here is invented.
 const T = '2026-12-23'
@@ -351,6 +352,74 @@ describe('totals for another app', () => {
     expect(t).not.toContain('Secret')
     expect(summaryOf({ ...s, hide: true }, T, true)).toMatchObject({ hidden: true, money: null })
     expect(summaryOf(empty(), T, false)).toMatchObject({ set: false, reading: false, money: null })
+  })
+})
+
+describe('the single payments another app gets', () => {
+  const open = (s: State, today = T): Extract<Detail, { hidden: false }> => { const d = detailOf(s, today, true); if (d.hidden) throw new Error('hidden'); return d }
+  const one = (s: State, id: string) => open(s).payments.find((p) => p.id === id)!
+  it('say what is known and leave null what is not', () => {
+    const s = fresh({ pays: [pay(`${T}T20:15`, -1850, 'GLOVO MADRID', 'out', { id: 'a', sure: 80 }), pay(`${T}T10:00`, 700, 'PERSONA EJEMPLO', null, { id: 'b', is: 'ask' }), pay(`${T}T11:00`, -300, 'KIOSCO', null, { id: 'c' }), pay(`${T}T12:30`, -900, 'BAR SOL', 'out', { id: 'd', plan: 'impulse', worth: 'no', from: 'wallet' }), pay(`${T}T13:30`, -500, 'Cash', 'other', { id: 'e', src: 'cash' })] })
+    expect(one(s, 'a')).toEqual({ id: 'a', at: `${T}T20:15`, timeKnown: true, cents: -1850, currency: 'EUR', kind: 'spend', category: 'Eating out', categoryId: 'out', fixed: false, sure: false, name: 'GLOVO MADRID', key: keyOf('GLOVO MADRID'), src: 'ing', refundOf: null, recurringKey: null, tags: ['delivery'], worthIt: null })
+    expect(one(s, 'b')).toMatchObject({ kind: 'undecided', category: null, fixed: null, sure: null })
+    expect(one(s, 'c')).toMatchObject({ kind: 'spend', category: null, sure: null })
+    expect(one(s, 'd')).toMatchObject({ sure: true, src: 'wallet', tags: ['impulse'], worthIt: 'no' })
+    expect(one(s, 'e')).toMatchObject({ timeKnown: true, src: 'cash', sure: null })
+  })
+  it('never carry what the bank wrote, and are gone while amounts are hidden', () => {
+    const s = take(fresh(), [notice('Compra de 3,80 € en CAFE NORTE con tarjeta')]).state
+    expect(JSON.stringify(open(s))).not.toContain('con tarjeta')
+    expect(detailOf({ ...s, hide: true }, T, true)).toEqual({ date: T, hidden: true })
+  })
+  it('do not take noon for the time of an imported one, nor its category for the owner\'s word', () => {
+    const p = pay('2026-03-02', -1000, 'TIENDA ANTIGUA', 'shop', { id: 'o', src: 'old' }), s = fresh({ pays: [p, pay(`${T}T09:10`, -100, 'KIOSCO', 'shop')] })
+    expect(one(s, 'o')).toMatchObject({ timeKnown: false, src: 'import', sure: null })
+    expect(one({ ...s, places: { [p.key]: { cat: 'shop' } } }, 'o').sure).toBe(true)
+    expect([open(s).first, open(s).timesFrom]).toEqual(['2026-03-02', T])
+  })
+  it('tie a refund to its purchase only when there is one it can be', () => {
+    const buy = pay('2026-12-10', -3330, 'ZAPATOS NORTE', 'shop', { id: 'buy' }), back = pay('2026-12-20', 3330, 'ZAPATOS NORTE', null, { id: 'back', is: 'back' })
+    expect(one(fresh({ pays: [buy, back] }), 'back')).toMatchObject({ kind: 'refund', refundOf: 'buy', category: 'Shopping', sure: false })
+    expect(one(fresh({ pays: [buy, { ...buy, id: 'buy2' }, back] }), 'back')).toMatchObject({ refundOf: null, category: null })
+    expect(one(fresh({ pays: [buy, { ...back, cents: 1000 }] }), 'back').refundOf).toBeNull()
+    expect(one(fresh({ pays: [buy, { ...back, cents: 1000, of: 'buy' }] }), 'back').refundOf).toBe('buy')
+    expect(one(fresh({ pays: [back] }), 'back').refundOf).toBeNull()
+  })
+  it('come with the totals saying what was refunded, and the totals as they were', () => {
+    const buy = pay('2026-12-10', -3330, 'ZAPATOS NORTE', 'shop'), s = fresh({ pays: [buy] }), after = { ...s, pays: [buy, pay(T, 3330, 'ZAPATOS NORTE', null, { is: 'back' }), pay(T, 500, 'BIZUM PERSONA', null, { is: 'back' })] }
+    const { refunded, ...a } = summaryOf(after, T, true).money!, { refunded: none, ...b } = summaryOf(s, T, true).money!
+    expect(a).toEqual(b)
+    expect(none).toEqual({ today: 0, week: 0, month: 0, days: [], categories: [] })
+    expect(refunded).toEqual({ today: 3830, week: 3830, month: 3830, days: [{ date: T, cents: 3830 }], categories: [{ name: 'Shopping', month: 3330 }, { name: null, month: 500 }] })
+  })
+  it('come with each subscription, its price changes, and those that stopped', () => {
+    const s = fresh({ subs: { NETFLIX: 'month', DAZN: 'month' }, pays: [pay('2026-10-14', -1299, 'NETFLIX', 'fun', { id: 'n1' }), pay('2026-11-14', -1299, 'NETFLIX', 'fun'), pay('2026-12-14', -1399, 'NETFLIX', 'fun'), pay('2026-06-01', -999, 'DAZN', 'fun', { id: 'z' })] }), r = open(s).recurring
+    expect(r.find((x) => x.key === 'NETFLIX')).toEqual({ key: 'NETFLIX', name: 'NETFLIX', kind: 'subscription', cents: 1399, currency: 'EUR', every: 'month', next: '2027-01-14', last: '2026-12-14', firstSeen: '2026-10-14', stopped: false, changes: [{ date: '2026-12-14', from: 1299, to: 1399 }] })
+    expect(r.find((x) => x.key === 'DAZN')).toMatchObject({ stopped: true, next: null })
+    expect([one(s, 'n1').recurringKey, one(s, 'z').recurringKey]).toEqual(['NETFLIX', 'DAZN'])
+    expect(subscriptions(s, T).subs.map((x) => x.key)).toEqual(['NETFLIX'])
+  })
+  it('come with the days that were not seen', () => {
+    const cover = [{ from: '2026-12-10', to: null }, { from: '2026-10-01', to: '2026-11-30', old: true as const }]
+    expect(unseen(fresh({ cover }), T)).toEqual([{ from: null, to: '2026-09-30', why: 'before' }, { from: '2026-12-01', to: '2026-12-09', why: 'gap' }])
+    expect(unseen(watch(fresh({ cover }), false, T), T).at(-1)).toEqual({ from: T, to: null, why: 'gap' })
+    expect(unseen(fresh({ cover, unread: [{ id: 'u', at: `${T}T10:00`, title: '', text: 'x' }] }), T).at(-1)).toEqual({ from: T, to: T, why: 'message' })
+    expect(unseen(empty(), T)).toEqual([{ from: null, to: null, why: 'before' }])
+  })
+  it('know food delivery by name, and not what only looks like it', () => {
+    const is = (name: string): boolean => isDelivery(pay(T, -1, name))
+    expect(['GLOVO*PEDIDO', 'Glovoapp', 'JUST EAT SPAIN', 'UBER *EATS', 'Deliveroo'].map(is)).toEqual([true, true, true, true, true])
+    expect(['UBER TRIP', 'BAR JUSTO', 'PIZZERIA EATS', 'BOLT'].map(is)).toEqual([false, false, false, false])
+  })
+})
+
+describe('was it worth it', () => {
+  it('is asked once, a week later, above the amount chosen, and never of a fixed cost', () => {
+    const s = fresh({ worthOver: 3000, pays: [pay('2026-12-16', -3001, 'A', 'shop', { id: 'a' }), pay('2026-12-17', -9000, 'B', 'shop'), pay('2026-12-10', -3000, 'C', 'shop'), pay('2026-12-02', -70000, 'D', 'home'), pay('2026-11-01', -9000, 'E', 'shop')] })
+    expect(worthDue(s, T).map((p) => p.id)).toEqual(['a'])
+    const said = note(s, 'a', { worth: 'skip' })
+    expect([worthDue(said, T), worthDue({ ...s, worthOver: null }, T), said.pays[0]!.worth]).toEqual([[], [], 'skip'])
+    expect(note(said, 'a', { worth: undefined, plan: 'planned' }).pays[0]).toEqual({ ...s.pays[0], plan: 'planned' })
   })
 })
 

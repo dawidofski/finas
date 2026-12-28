@@ -1,3 +1,4 @@
+import { refunded, type Refunded } from './detail'
 import { addDays, goalOf, incomeMonth, isDaily, known, monthFacts, monthOf, savedNow, spentByDay, streak, weekOf } from './figures'
 import { day, type Per, type State } from './model'
 import { endOf, startOf, total } from './periods'
@@ -24,6 +25,8 @@ interface Money {
   today: Part
   week: Part & { from: string; to: string }
   month: { month: string; everyday: number; bills: number; spent: number; income: number | null; expectedKept: number | null }
+  /** What was paid back in the same periods. The figures here do not have it taken off. */
+  refunded: Refunded
   saved: number | null
   target: number | null
   recurring: { count: number; perMonth: number; next: { date: string; cents: number } | null }
@@ -33,8 +36,9 @@ interface Money {
 }
 
 /**
- * What another app on this phone gets once the owner allows it: totals in whole cents, all of them positive when spent. Never a
- * payment, a shop, a person, or a word the bank sent.
+ * What another app on this phone gets once the owner allows it: totals in whole cents, all of them positive when spent. No payment,
+ * shop or person is in it. Those are in detail.ts, on the owner's decision of December 2026: single payments, with their shops and
+ * people, go to an app only after a second switch for that app. The words the bank sent are in neither.
  */
 export function summaryOf(s: State, today: string, reading: boolean): Summary {
   const spent = spentByDay(s), at = (d: string): number => spent.get(d) ?? 0
@@ -51,7 +55,7 @@ export function summaryOf(s: State, today: string, reading: boolean): Summary {
     money: {
       today: part([today]), week: { from: week[0] ?? today, to: week[6] ?? today, ...part(week) },
       month: { month, everyday, bills: all - everyday, spent: all, income: income.length > 0 ? f.income : null, expectedKept: f.kept },
-      saved: savedNow(s, today), target: s.target?.cents ?? null,
+      refunded: refunded(s, today), saved: savedNow(s, today), target: s.target?.cents ?? null,
       recurring: { count: subs.length, perMonth: subs.reduce((n, x) => n + x.perMonth, 0), next: due ? { date: due.next, cents: due.cents } : null },
       categories: s.cats.map((c) => {
         const per = c.per ?? 'month', from = startOf(per, today), to = endOf(per, from), mine = spends.filter((p) => p.cat === c.id)
