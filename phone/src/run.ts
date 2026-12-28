@@ -5,7 +5,7 @@ import { change, current, phone, status } from './bridge'
 import { followBudgets } from './figures'
 import type { State } from './model'
 import { summaryOf } from './share'
-import { apply, morning, take, tellPayment, watch, widgetOf, type Notice, type Tell } from './work'
+import { apply, morning, READER, rescue, take, tellPayment, watch, widgetOf, type Notice, type Tell } from './work'
 
 export const today = (): string => status().now.slice(0, 10)
 
@@ -24,6 +24,7 @@ export function catchUp(): void {
   const taps = JSON.parse(phone.actions()) as string[]
   if (taps.length > 0) change((s) => taps.reduce((x, t) => apply(x, t, day), s))
   phone.wallet(current().wallet)
+  if (current().reader !== READER) { const all = JSON.parse(phone.notices(0)) as Notice[]; change((s) => rescue(s, all)) }
   const waiting = JSON.parse(phone.notices(current().last)) as Notice[]
   let tells: Tell[] = []
   if (waiting.length > 0) {

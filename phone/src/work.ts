@@ -89,6 +89,17 @@ export function take(s: State, notices: readonly Notice[]): { state: State; fres
   return { state, fresh, unread }
 }
 
+/**
+ * The reader used to drop, unseen, a message whose amount has no word for euros. Those still on the phone are read once more. The
+ * rest are left alone: a payment the owner removed must not come back.
+ */
+export const READER = 1
+export function rescue(s: State, notices: readonly Notice[]): State {
+  if (s.reader === READER) return s
+  const missed = notices.filter((n) => n.n <= s.last && n.src !== 'wallet' && !/€|\bEUR\b|\beuros?\b/i.test(`${n.title} ${n.text}`))
+  return { ...take({ ...s, last: 0 }, missed).state, last: s.last, reader: READER }
+}
+
 /** While the phone does not let the app read, days are unknown. Taking them for days without spending would be a lie. */
 export function watch(s: State, access: boolean, today: string): State {
   const open = s.cover.some((c) => c.to === null)

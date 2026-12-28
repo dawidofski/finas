@@ -14,4 +14,4 @@ Money is whole cents. A day the app could not read counts as unknown, never as a
     npx vite build -c phone/vite.config.ts
     bash phone/android/build.sh out.apk        # needs the Android SDK and JDK 17
 
-GitHub Actions (`phone.yml`) builds an unsigned apk and runs it in an emulator, with Android's shell standing in for the bank. It is signed on the owner's own computer; the key is never in the repository. All sentences, names and amounts in the tests are invented: ING's real wording has not been seen yet.
+GitHub Actions (`phone.yml`) builds an unsigned apk and runs it in an emulator, with Android's shell standing in for the bank. It is signed on the owner's own computer; the key is never in the repository. All sentences, names and amounts in the tests are invented: of ING's real wording only the sentence for a bill has been seen.

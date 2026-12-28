@@ -9,7 +9,7 @@ import { chance, patterns } from './patterns'
 import { read, teach } from './read'
 import { summaryOf } from './share'
 import { subscriptions } from './subs'
-import { addCategory, apply, morning, readAgain, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, type Notice } from './work'
+import { addCategory, apply, morning, readAgain, rescue, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, type Notice } from './work'
 
 // Every name, amount and sentence here is invented.
 const T = '2026-12-23'
@@ -303,6 +303,17 @@ describe('what the phone shows', () => {
     expect(t.map((x) => x.title)).toEqual(['10,70 € left today', '10,70 € left today', '35,00 € came in'].map((x) => x.replace(' €', '\u00a0€')).map((x, i) => (t[i]!.title.includes('\u00a0') ? x : x.replace('\u00a0', ' '))))
     expect(t.map((x) => x.actions.map((a) => a.label))).toEqual([['Right', 'Eating out', 'More'], ['Groceries', 'Eating out', 'More'], ['Income', 'Paid back', 'My own']])
     expect(apply(s, t[1]!.actions[0]!.do, T).pays[1]).toMatchObject({ cat: 'food' })
+  })
+})
+
+describe('messages an earlier version dropped', () => {
+  const bill = notice('tu recibo de LUZ EJEMPLO S.A. por importe de 41.70 ha sido cargado en tu cuenta terminada en 1234', `${T} 08:00`, 'ING'), bought = notice('Compra de 5,00 € en KROKODIL', `${T} 09:00`), chat = notice('Tienes un documento nuevo', `${T} 10:00`)
+  const before = fresh({ last: chat.n }), all = [bill, bought, chat]
+  it('are counted once, and a payment the owner removed stays away', () => {
+    const s = rescue(before, all)
+    expect(s.pays).toMatchObject([{ id: bill.id, cents: -4170, name: 'Recibo LUZ EJEMPLO S.A.', cat: 'home', is: 'spend', at: `${T}T08:00` }])
+    expect([s.last, s.unread]).toEqual([chat.n, []])
+    expect([rescue({ ...s, pays: [] }, all).pays, take(s, all).fresh]).toEqual([[], []])
   })
 })
 

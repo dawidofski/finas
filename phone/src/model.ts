@@ -59,6 +59,8 @@ export interface State {
   cover: { from: string; to: string | null; old?: true }[]
   /** The newest notification already dealt with. */
   last: number
+  /** Which correction of the reader the messages already dealt with were last held against. */
+  reader?: number
   /** Guesses made and guesses that were right, by Monday of the week. */
   score: Record<string, [number, number]>
   /** Read Google Wallet's notifications as well as ING's. */

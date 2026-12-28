@@ -92,6 +92,12 @@ try {
   await page(`(()=>{const e=document.querySelector('form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Pets');e.dispatchEvent(new Event('input',{bubbles:true}))})()`); await wait(200); await press('Add and use it')
   await until('a new category is made on the payment itself', () => { const c = state().cats.find((x) => x.name === 'Pets'); return !!c && state().pays.some((p) => p.cents === -300 && p.cat === c.id) }); home()
 
+  post('bill', 'ING', 'tu recibo de LUZ EJEMPLO S.A. por importe de 41.70 ha sido cargado en tu cuenta terminada en 1234')
+  const bills = () => state().pays.filter((p) => p.cents === -4170 && p.name === 'Recibo LUZ EJEMPLO S.A.').length
+  await until('a bill without a euro sign is counted', () => bills() === 1)
+  launch(); await page(`(()=>{const s=JSON.parse(Phone.load());s.pays=s.pays.filter(p=>p.cents!==-4170);delete s.reader;return Phone.save(JSON.stringify(s),Phone.rev())})()`)
+  const had = state().pays.length; ok('as the earlier version left it', bills() === 0); home(); await wait(1000); launch()
+  await until('one that was dropped before is found again', () => bills() === 1); await wait(1500); ok('and nothing else comes with it', state().pays.length === had + 1); home()
   ok('what the first version kept is still there', JSON.parse(await (launch(), wait(1500).then(() => page('Phone.notices(0)')))).some((x) => x.id === 'v1' && x.src === 'ing'))
   const before1 = state().pays.length; wallet('Tienda Lejos', '€6.60 with Visa ••1234'); await wait(4000); ok('Google Wallet is dropped unread until it is switched on', state().pays.length === before1 && !(await page('Phone.notices(0)')).includes('Lejos'))
   await page('location.hash="sources"'); await wait(500); await page(`document.querySelector('[aria-label="Read Google Wallet too"]').click()`)

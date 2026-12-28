@@ -23,6 +23,11 @@ describe('reading a notification', () => {
     ['Devolución', 'Devolución de compra de 30,00 € en ZAPATERIA', 3000, 'ZAPATERIA'],
     ['Compra', 'Compra de 5,00 € en KIOSCO. Saldo disponible: 812,33 €', -500, 'KIOSCO'],
     ['Compra', 'Compra confirmada de 8,00 € en CINE', -800, 'CINE'],
+    // The bank's own wording, seen on a phone: a dot for the cents and no word for euros. The company and the amount are invented.
+    ['ING', 'tu recibo de LUZ EJEMPLO S.A. por importe de 41.70 ha sido cargado en tu cuenta terminada en 1234', -4170, 'Recibo LUZ EJEMPLO S.A.'],
+    ['', 'tu recibo de LUZ EJEMPLO S.A. por importe de 1,041.70 ha sido cargado en tu cuenta terminada en ****', -104170, 'Recibo LUZ EJEMPLO S.A.'],
+    ['Recibo', 'Tu recibo de AGUA EJEMPLO por importe de 41,70 ha sido cargado en tu cuenta terminada en 1234', -4170, 'Recibo AGUA EJEMPLO'],
+    ['Compra', 'Compra de 1,234.56 € en TIENDA', -123456, 'TIENDA'],
     ['Compra', 'Compra de 6,00 € en CINE con cargo a tu Cuenta Nómina', -600, 'CINE'],
   ])('%s: %s', (title, text, cents, name) => { expect(pay(title, text)).toEqual([cents, name]) })
 
@@ -33,6 +38,12 @@ describe('reading a notification', () => {
     ['Consigue 50 €', 'Trae a un amigo y recibe un abono de 50 €', 'unclear'],
     ['ING', 'Movimiento de 14,00 €', 'unclear'],
     ['Resumen', 'Compra de 14,00 € y otra compra de 3,00 €', 'unclear'],
+    ['ING', 'Tu compra de 41.70 en TIENDA se ha cargado', 'unclear'],
+    ['ING', 'tu recibo de LUZ EJEMPLO S.A. por importe de 41.70 ha sido devuelto', 'unclear'],
+    ['ING', 'tu recibo de LUZ EJEMPLO S.A. por importe de 41.70 ha sido rechazado', 'no-money'],
+    ['ING', 'tu recibo de LUZ EJEMPLO S.A. por importe de 41.70 será cargado en tu cuenta el 28.12', 'no-money'],
+    ['ING', 'Tu recibo se cargará el 28.12 a las 12.30', 'other'],
+    ['ING', 'Tu pago por importe de 41.70 USD', 'unclear'],
     ['Nuevo mensaje', 'Tienes un documento nuevo', 'other'],
   ])('does not count "%s: %s"', (title, text, kind) => { expect(pay(title, text)).toBe(kind) })
 })
