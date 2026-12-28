@@ -9,7 +9,7 @@ import { chance, patterns } from './patterns'
 import { read, teach } from './read'
 import { summaryOf } from './share'
 import { subscriptions } from './subs'
-import { addCategory, apply, morning, readAgain, rescue, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, type Notice } from './work'
+import { addCategory, apply, fillIn, morning, readAgain, rescue, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, type Notice } from './work'
 
 // Every name, amount and sentence here is invented.
 const T = '2026-12-23'
@@ -314,6 +314,19 @@ describe('messages an earlier version dropped', () => {
     expect(s.pays).toMatchObject([{ id: bill.id, cents: -4170, name: 'Recibo LUZ EJEMPLO S.A.', cat: 'home', is: 'spend', at: `${T}T08:00` }])
     expect([s.last, s.unread]).toEqual([chat.n, []])
     expect([rescue({ ...s, pays: [] }, all).pays, take(s, all).fresh]).toEqual([[], []])
+  })
+})
+
+describe('a message Android hid', () => {
+  const hid = (at: string): Notice => ({ ...notice('Sensitive notification content hidden', `${T} ${at}`, 'ING'), hidden: true })
+  it('is never dropped, and counts once the owner says what it was', () => {
+    const [a, b, c] = [hid('08:00'), hid('08:00'), hid('09:00')], s = readAgain(take(fresh(), [a, b, c]).state)
+    expect([s.pays.length, s.unread.map((u) => u.hidden)]).toEqual([0, [true, true, true]])
+    const done = fillIn(fillIn(fillIn(s, a.id, { cents: -4170, name: 'Luz Ejemplo' }), b.id, { cents: 90000, name: 'Income' }), c.id, null)
+    expect(done.unread).toEqual([])
+    expect(done.pays).toMatchObject([{ id: a.id, cents: -4170, name: 'Luz Ejemplo', is: 'spend', at: `${T}T08:00` }, { id: b.id, cents: 90000, is: 'income' }])
+    expect(done.pays.some((p) => p.raw)).toBe(false)
+    expect(rescue(fresh({ last: c.n }), [a, b, c]).unread.length).toBe(3)
   })
 })
 

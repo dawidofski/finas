@@ -35,7 +35,8 @@ export function catchUp(): void {
     const recent = (at: string): boolean => at.slice(0, 10) === day
     tells = [
       ...fresh.filter((p) => recent(p.at)).slice(-3).map((p) => tellPayment(s, p, day)),
-      ...unread.filter((u) => recent(u.at)).slice(-1).map((u): Tell => ({ id: u.id, title: `${u.from ? 'Google Wallet' : 'ING'} sent a sentence I do not know`, body: `${u.title} ${u.text}`.trim(), tile: false, open: `teach/${u.id}`, actions: [] })),
+      ...unread.filter((u) => recent(u.at) && !u.hidden).slice(-1).map((u): Tell => ({ id: u.id, title: `${u.from ? 'Google Wallet' : 'ING'} sent a sentence I do not know`, body: `${u.title} ${u.text}`.trim(), tile: false, open: `teach/${u.id}`, actions: [] })),
+      ...unread.filter((u) => recent(u.at) && u.hidden).slice(-1).map((u): Tell => ({ id: u.id, title: `Android hid a message from ${u.from ? 'Google Wallet' : 'ING'}`, body: 'If it was a payment, tap to type it in. It is not counted until then.', tile: false, open: `teach/${u.id}`, actions: [] })),
     ]
   }
   const before = current()

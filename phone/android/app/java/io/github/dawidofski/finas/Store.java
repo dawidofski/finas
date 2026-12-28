@@ -43,7 +43,8 @@ final class Store extends SQLiteOpenHelper {
     /** False when it is the same one shown again. */
     synchronized boolean add(String key, long when, long posted, String title, String text, String src) {
         SQLiteDatabase db = getWritableDatabase();
-        try (Cursor c = db.rawQuery("SELECT 1 FROM notice WHERE title = ? AND text = ? AND src = ? AND abs(ms - ?) < " + REPEAT_MS,
+        // Hidden ones all say the same, so two of them are not one shown twice.
+        if (!Listener.hidden(text)) try (Cursor c = db.rawQuery("SELECT 1 FROM notice WHERE title = ? AND text = ? AND src = ? AND abs(ms - ?) < " + REPEAT_MS,
                 new String[] {title, text, src, String.valueOf(posted)})) {
             if (c.moveToFirst()) return false;
         }
@@ -64,7 +65,7 @@ final class Store extends SQLiteOpenHelper {
         JSONArray out = new JSONArray();
         try (Cursor c = getReadableDatabase().rawQuery("SELECT n, id, ms, title, text, src FROM notice WHERE n > ? ORDER BY n", new String[] {String.valueOf(n)})) {
             while (c.moveToNext()) {
-                out.put(new JSONObject().put("n", c.getLong(0)).put("id", c.getString(1)).put("at", day.format(new Date(c.getLong(2)))).put("title", c.getString(3)).put("text", c.getString(4)).put("src", c.getString(5)));
+                out.put(new JSONObject().put("n", c.getLong(0)).put("id", c.getString(1)).put("at", day.format(new Date(c.getLong(2)))).put("title", c.getString(3)).put("text", c.getString(4)).put("src", c.getString(5)).put("hidden", Listener.hidden(c.getString(4))));
             }
         } catch (JSONException e) {
             throw new IllegalStateException(e);

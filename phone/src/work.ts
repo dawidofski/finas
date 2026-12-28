@@ -7,7 +7,7 @@ import { amountOf, looksLikeAmount, read, teach, words } from './read'
 import { subscriptions } from './subs'
 
 /** One notification as the phone kept it. `n` only ever goes up. */
-export interface Notice { n: number; id: string; at: string; title: string; text: string; src?: string }
+export interface Notice { n: number; id: string; at: string; title: string; text: string; src?: string; hidden?: boolean }
 export interface Action { label: string; do: string }
 /** Something the app puts in the phone's notification shade. */
 export interface Tell { id: string; title: string; body: string; tile: boolean; open: string; actions: Action[] }
@@ -75,18 +75,28 @@ export function take(s: State, notices: readonly Notice[]): { state: State; fres
     if (n.n <= state.last) continue
     const from = n.src === 'wallet' ? { from: 'wallet' as const } : { from: undefined }
     const there = state.pays.some((p) => p.id === n.id || p.twin?.id === n.id) || state.unread.some((u) => u.id === n.id)
-    const r = there ? { kind: 'ignore' as const } : read(n.title, n.text, state.taught, from.from)
+    const r = there ? { kind: 'ignore' as const } : n.hidden ? { kind: 'unread' as const } : read(n.title, n.text, state.taught, from.from)
     state = { ...state, last: n.n }
     if (r.kind === 'payment') {
       const p = paymentFrom(state, { ...n, ...from }, r), done = put(state, p)
       if (!done.same) fresh.push(p)
       state = done.state
     } else if (r.kind === 'unread') {
-      const u = { id: n.id, at: n.at.replace(' ', 'T'), title: n.title, text: n.text, ...(from.from ? { from: from.from } : {}) }
+      const u = { id: n.id, at: n.at.replace(' ', 'T'), title: n.title, text: n.text, ...(from.from ? { from: from.from } : {}), ...(n.hidden ? { hidden: true as const } : {}) }
       unread.push(u); state = { ...state, unread: [...state.unread, u] }
     }
   }
   return { state, fresh, unread }
+}
+
+/** What a message said whose words Android kept from the app, as the owner found it in the bank's own app. Null: it was no payment. */
+export function fillIn(s: State, id: string, what: { cents: number; name: string } | null): State {
+  const u = s.unread.find((x) => x.id === id)
+  if (!u) return s
+  const state = { ...s, unread: s.unread.filter((x) => x.id !== id) }
+  if (!what) return state
+  const { raw: _, ...p } = paymentFrom(state, { id, at: u.at, title: '', text: '', ...(u.from ? { from: u.from } : {}) }, { ...what, description: what.name })
+  return put(state, { ...p, is: what.cents > 0 ? 'income' : 'spend' }).state
 }
 
 /**
@@ -96,7 +106,7 @@ export function take(s: State, notices: readonly Notice[]): { state: State; fres
 export const READER = 1
 export function rescue(s: State, notices: readonly Notice[]): State {
   if (s.reader === READER) return s
-  const missed = notices.filter((n) => n.n <= s.last && n.src !== 'wallet' && !/€|\bEUR\b|\beuros?\b/i.test(`${n.title} ${n.text}`))
+  const missed = notices.filter((n) => n.n <= s.last && n.src !== 'wallet' && (n.hidden || !/€|\bEUR\b|\beuros?\b/i.test(`${n.title} ${n.text}`)))
   return { ...take({ ...s, last: 0 }, missed).state, last: s.last, reader: READER }
 }
 
@@ -113,6 +123,7 @@ export function watch(s: State, access: boolean, today: string): State {
 export function readAgain(s: State): State {
   let state = s
   for (const u of s.unread) {
+    if (u.hidden) continue
     const r = read(u.title, u.text, state.taught, u.from)
     if (r.kind === 'unread') continue
     state = { ...state, unread: state.unread.filter((x) => x.id !== u.id) }

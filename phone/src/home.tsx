@@ -59,12 +59,14 @@ export function Home({ s, today, go }: Screen) {
   const times = { day: within('day'), week: within('week'), month: within('month'), year: within('year') }, vs = compare(s, 'week', startOf('week', today), 1, st.now, false), dw = total(vs.now.part) - total(vs.then.part)
   const budgets = s.cats.map((c) => ({ c, per: c.budget === null ? 'month' as const : c.per ?? 'month' })).map(({ c, per }) => ({ c, per, pace: times[per].pace, v: -times[per].pays.filter((p) => p.cat === c.id).reduce((a, p) => a + p.cents, 0) })).filter((b) => b.v > 0 || b.c.budget !== null)
   const newest = sorted(s.pays).filter((p) => p.src !== 'old').reverse().slice(0, 4)
+  const hid = s.unread.filter((u) => u.hidden), odd = s.unread.filter((u) => !u.hidden)
   const asking = s.pays.filter((p) => p.is === 'ask' || (p.is === 'spend' && p.cat === null)).length
   return (
     <>
       <div className="top"><p><b>{weekday(today)} {date(today)}</b></p><Gear go={go} /></div>
       {!st.access && <div className="note"><b>It cannot read your notifications</b><p className="sm">Payments are not being counted. Turn reading back on.</p><button onClick={() => phone.ask('access')}>Open the setting</button></div>}
-      {s.unread.length > 0 && <div className="note"><b>{s.unread.every((u) => u.from) ? 'Google Wallet' : s.unread.some((u) => u.from) ? 'ING and Google Wallet' : 'ING'} sent {s.unread.length === 1 ? 'a sentence' : `${s.unread.length} sentences`} I do not know</b><p className="sm">Explain it once and the next one is read by itself. Until then it is not counted.</p><button onClick={() => go(`teach/${encodeURIComponent(s.unread[0]!.id)}`)}>Explain it</button></div>}
+      {hid[0] && <div className="note"><b>Android hid {hid.length === 1 ? 'a message' : `${hid.length} messages`} from {hid.every((u) => u.from) ? 'Google Wallet' : hid.some((u) => u.from) ? 'ING and Google Wallet' : 'ING'}</b><p className="sm">If it was a payment, it is not counted yet.</p><button onClick={() => go(`teach/${encodeURIComponent(hid[0]!.id)}`)}>Sort it out</button></div>}
+      {odd.length > 0 && <div className="note"><b>{odd.every((u) => u.from) ? 'Google Wallet' : odd.some((u) => u.from) ? 'ING and Google Wallet' : 'ING'} sent {odd.length === 1 ? 'a sentence' : `${odd.length} sentences`} I do not know</b><p className="sm">Explain it once and the next one is read by itself. Until then it is not counted.</p><button onClick={() => go(`teach/${encodeURIComponent(odd[0]!.id)}`)}>Explain it</button></div>}
       <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}><div style={{ flex: 'none', lineHeight: 0 }}><Tile weekend={weekend(today)} left={g > 0 ? left / g : 0} size={132} /></div>
         <div><p><Num size={left >= 100000 ? 36 : 44}><Money s={s} cents={Math.abs(left)} /></Num></p><p style={{ marginTop: 6 }}>{left >= 0 ? 'left for today' : 'over today'}</p><p className="soft sm" style={{ marginTop: 8 }}><Money s={s} cents={v} /> spent of {eur(g, true)}</p></div></div>
       <p className="soft sm" style={{ marginTop: 12 }}>{left < 0 ? 'Tomorrow starts fresh.' : n > 0 ? `Stay under and it is ${n + 1} days in a row.` : 'Stay under today to start a row.'}

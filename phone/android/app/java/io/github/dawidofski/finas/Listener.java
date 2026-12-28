@@ -85,6 +85,18 @@ public final class Listener extends NotificationListenerService {
         return Store.of(this).add(s.getKey(), n.when, s.getPostTime(), title, text, wallet ? "wallet" : "ing");
     }
 
+    /** What Android 15 and later put in place of a text that looks like a security code to them: "cuenta terminada en 1234" does. Empty before that. */
+    @android.annotation.SuppressLint("DiscouragedApi")
+    static String hiding() {
+        android.content.res.Resources r = android.content.res.Resources.getSystem();
+        int id = r.getIdentifier("redacted_notification_message", "string", "android");
+        return id == 0 ? "" : r.getString(id);
+    }
+
+    static boolean hidden(String text) {
+        return !text.isEmpty() && (text.equals(hiding()) || text.equals("Sensitive notification content hidden"));
+    }
+
     private static String text(Bundle e, String key) {
         CharSequence c = e.getCharSequence(key);
         return c == null ? "" : c.toString().trim();

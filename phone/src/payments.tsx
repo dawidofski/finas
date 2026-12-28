@@ -5,7 +5,7 @@ import { guess, keyOf } from './guess'
 import { subscriptions } from './subs'
 import { day, hour, recurs, sorted, type Every, type Is, type Payment, type State } from './model'
 import { amountOf, looksLikeAmount, read, teach, words } from './read'
-import { addCategory, isPerson, readAgain, setCategory, setIs, split, turn, unreadAgain } from './work'
+import { addCategory, fillIn, isPerson, readAgain, setCategory, setIs, split, turn, unreadAgain } from './work'
 import { phone, status } from './bridge'
 import { Icon } from './tile'
 import { Back, Chip, date, eur, look, month, Num, Row, save, typed, weekday, type Screen } from './ui'
@@ -128,7 +128,10 @@ export function Detail({ s, today, go, id }: Screen & { id: string }) {
 }
 
 /** ING or Google Wallet sent a sentence the app cannot read. The owner taps the amount and the name in it; the pattern is remembered. */
-export function Teach({ s, go, id }: Screen & { id: string }) {
+export function Teach(p: Screen & { id: string }) {
+  return p.s.unread.find((x) => x.id === p.id)?.hidden ? <Hidden {...p} /> : <Explain {...p} />
+}
+function Explain({ s, go, id }: Screen & { id: string }) {
   const u = s.unread.find((x) => x.id === id)
   const all = u ? words(u.title, u.text) : [], amounts = all.flatMap((w, i) => (looksLikeAmount(w) ? [i] : [])), euro = amounts.filter((i) => /€|eur/i.test(all[i] ?? '') || /^(€|EUR|euros?)[.,;]?$/i.test(all[i + 1] ?? ''))
   const [amount, setAmount] = useState<number | null>(euro[0] ?? amounts[0] ?? null), [name, setName] = useState<[number, number] | null>(null), [way, setWay] = useState<-1 | 1 | 2 | null>(null)
@@ -156,6 +159,26 @@ export function Teach({ s, go, id }: Screen & { id: string }) {
       <button className="main" style={{ width: '100%', marginTop: 18 }} disabled={seen?.kind !== 'payment'} onClick={() => taught && done(taught)}>Read it like this from now on</button>
       {rest && <button className="link" style={{ marginTop: 8 }} onClick={() => done(teach(u.title, u.text, null, null, 0))}>This is not a payment</button>}
       <p className="soft sm" style={{ marginTop: 12 }}>{amount !== null && amountOf(all[amount] ?? '') === null ? 'That number is not an amount.' : 'Sentences like it are then read by themselves, whatever the shop and the amount.'}</p></>
+  )
+}
+
+/** Android took the message for a security code, so only that there was one is known. The owner types what it said, or that it was nothing. */
+function Hidden({ s, go, id }: Screen & { id: string }) {
+  const u = s.unread.find((x) => x.id === id), [text, setText] = useState(''), [name, setName] = useState(''), cents = typed(text), bank = u?.from ? 'Google Wallet' : 'ING'
+  if (!u) return null
+  const next = (what: { cents: number; name: string } | null): void => {
+    let more: string | undefined
+    save((x) => { const y = fillIn(x, id, what); more = y.unread.find((v) => v.hidden)?.id; return y })
+    phone.untell(id); if (more) location.replace(`#teach/${encodeURIComponent(more)}`); else go('home')
+  }
+  return (
+    <><Back title="A hidden message" /><p>{bank} sent this on <b>{date(u.at.slice(0, 10))} at {u.at.slice(11, 16)}</b>. Android took it for a security code and kept the words from this app. Look it up in {bank}.</p>
+      <label className="field"><span>How much, in €</span><input type="text" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></label><label className="field"><span>Shop, company or person</span><input type="text" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
+      <button className="main" style={{ width: '100%', marginTop: 18 }} disabled={!cents || name.trim() === ''} onClick={() => cents && next({ cents: -cents, name: name.trim() })}>I paid this</button>
+      <button className="main" style={{ width: '100%', marginTop: 10 }} disabled={!cents} onClick={() => cents && next({ cents, name: name.trim() || 'Income' })}>This was income</button>
+      <button className="link" style={{ marginTop: 8 }} onClick={() => next(null)}>It was not a payment</button>
+      <h2>Stop this happening</h2><p>Turn off <b>Enhanced notifications</b>, or choose <b>None</b> if Android asks which app. Some Samsung phones do not have this setting.</p><button className="link" onClick={() => phone.ask('assistant')}>Open notification settings</button>
+      <p className="soft sm">Every app you let read notifications can then see security codes too. To allow only Finance, run this once from a computer, then turn reading off and on in Settings:</p><p className="sm" style={{ overflowWrap: 'anywhere', userSelect: 'all', marginTop: 8 }}>adb shell appops set io.github.dawidofski.finas RECEIVE_SENSITIVE_NOTIFICATIONS allow</p></>
   )
 }
 

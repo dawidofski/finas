@@ -79,7 +79,7 @@ public final class Bridge {
     }
 
     @JavascriptInterface public String status() throws JSONException {
-        return new JSONObject().put("access", Listener.allowed(c)).put("bank", has(R.string.bank_package)).put("wallet", has(R.string.wallet_package)).put("version", version()).put("tell", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
+        return new JSONObject().put("access", Listener.allowed(c)).put("bank", has(R.string.bank_package)).put("wallet", has(R.string.wallet_package)).put("version", version()).put("hiding", Listener.hiding()).put("tell", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
             .put("now", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT).format(new Date())).toString();
     }
 
