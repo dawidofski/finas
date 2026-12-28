@@ -57,6 +57,7 @@ export function Home({ s, today, go }: Screen) {
   // Each budget is held against its own day, week, month or year. Without one, the month is shown.
   const within = (per: Per) => { const a = startOf(per, today), z = endOf(per, a); return { pays: s.pays.filter((p) => p.is === 'spend' && day(p) >= a && day(p) <= z), pace: (daysBetween(a, today) + 1) / (daysBetween(a, z) + 1) } }
   const times = { day: within('day'), week: within('week'), month: within('month'), year: within('year') }, vs = compare(s, 'week', startOf('week', today), 1, st.now, false), dw = total(vs.now.part) - total(vs.then.part)
+  const mo = compare(s, 'month', startOf('month', today), 1, st.now, true), dm = total(mo.now.part) - total(mo.then.part), bills = total(s.pays.filter((p) => p.is === 'spend' && day(p) === today && !isDaily(s, p)))
   const budgets = s.cats.map((c) => ({ c, per: c.budget === null ? 'month' as const : c.per ?? 'month' })).map(({ c, per }) => ({ c, per, pace: times[per].pace, v: -times[per].pays.filter((p) => p.cat === c.id).reduce((a, p) => a + p.cents, 0) })).filter((b) => b.v > 0 || b.c.budget !== null)
   const newest = sorted(s.pays).filter((p) => p.src !== 'old').reverse().slice(0, 4)
   const hid = s.unread.filter((u) => u.hidden), odd = s.unread.filter((u) => !u.hidden)
@@ -71,8 +72,11 @@ export function Home({ s, today, go }: Screen) {
         <div><p><Num size={left >= 100000 ? 36 : 44}><Money s={s} cents={Math.abs(left)} /></Num></p><p style={{ marginTop: 6 }}>{left >= 0 ? 'left for today' : 'over today'}</p><p className="soft sm" style={{ marginTop: 8 }}><Money s={s} cents={v} /> spent of {eur(g, true)}</p></div></div>
       <p className="soft sm" style={{ marginTop: 12 }}>{left < 0 ? 'Tomorrow starts fresh.' : n > 0 ? `Stay under and it is ${n + 1} days in a row.` : 'Stay under today to start a row.'}
         {f && left >= 0 && ` Days like this one ended under the goal ${f.under} times out of ${f.of}.`}</p>
+      {bills > 0 && <p className="sm" style={{ marginTop: 6 }}>Also <b><Money s={s} cents={bills} /></b> in bills today, outside the goal.</p>}
       <div className="row"><h2>This week</h2><button className="link" onClick={() => go('goal')}>Change goals</button></div><Week s={s} today={today} />
       <p className="sm"><b><Money s={s} cents={sofar} /></b> of {eur(goal, true)} for the week.{!s.hide && vs.then.seen === vs.then.of && Math.abs(dw) >= 50 && ` ${eur(Math.abs(dw), true)} ${dw > 0 ? 'more' : 'less'} than last week by now.`} <button className="link" style={{ minHeight: 32 }} onClick={() => go('history')}>Compare</button></p>
+      <div className="row"><h2>{month(today)}</h2><button className="link" onClick={() => go('stats')}>See the month</button></div>
+      <p className="sm"><b><Money s={s} cents={total(mo.now.part)} /></b> spent, bills included.{!s.hide && mo.then.seen === mo.then.of && Math.abs(dm) >= 50 && ` ${eur(Math.abs(dm), true)} ${dm > 0 ? 'more' : 'less'} than last month by now.`}</p>
       <Savings s={s} today={today} go={go} />
       <div className="white"><div className="row"><h2>Budgets</h2><button className="link" onClick={() => go('cats')}>Edit</button></div>
         {budgets.length === 0 && <p className="soft">Nothing spent yet this month.</p>}

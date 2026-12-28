@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { status } from './bridge'
 import type { Payment, Per, State } from './model'
-import { bars, compare, move, startOf, total, type Side } from './periods'
+import { bars, byCategory, compare, move, startOf, total, type Side } from './periods'
 import { Icon } from './tile'
 import { Chip, date, eur, month, Num, Tabs, weekday, type Screen } from './ui'
 
 const PERS: [Per, string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']]
 /** What is looked at. Kept while the app is open, so that opening a payment and coming back changes nothing. */
 const H = { per: 'week' as Per, start: null as string | null, back: 1, fixed: false }
+/** Opens on one period, with bills. */
+export const lookAt = (per: Per, start: string): void => { H.per = per; H.start = start; H.fixed = true }
 
 function nameOf(per: Per, start: string, today: string): string {
   const y = start.slice(0, 4) === today.slice(0, 4) ? '' : ` ${start.slice(0, 4)}`, here = startOf(per, today)
@@ -34,9 +36,8 @@ function Lines({ per, a, b, running, now, label }: { per: Per; a: Side; b: Side;
 }
 
 function Cats({ s, a, b }: { s: State; a: Side; b: Side }) {
-  const of = (x: Side, id: string | null): number => total(x.part.filter((p) => (id === null ? !s.cats.some((c) => c.id === p.cat) : p.cat === id)))
-  const rows = [...s.cats.map((c) => ({ id: c.id as string | null, name: c.name, color: c.color as string })), { id: null, name: 'Not answered yet', color: 'yolk' }]
-    .map((c) => ({ ...c, a: of(a, c.id), b: of(b, c.id) })).filter((c) => c.a > 0 || c.b > 0).sort((m, n) => Math.abs(n.a - n.b) - Math.abs(m.a - m.b))
+  const was = byCategory(s, b.part)
+  const rows = byCategory(s, a.part).map((c, i) => ({ ...c, a: c.cents, b: was[i]?.cents ?? 0 })).filter((c) => c.a > 0 || c.b > 0).sort((m, n) => Math.abs(n.a - n.b) - Math.abs(m.a - m.b))
   const top = Math.max(1, ...rows.flatMap((r) => [r.a, r.b]))
   if (rows.length === 0) return null
   return <><h2>What changed</h2>{rows.map((r) => { const d = r.a - r.b; return (

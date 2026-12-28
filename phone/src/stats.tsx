@@ -1,24 +1,21 @@
 import { useMemo } from 'react'
+import { status } from './bridge'
 import { addDays, addMonths, daysOf, goalOf, isDaily, known, monthFacts, monthOf, spentByDay, weekend } from './figures'
 import { day, hour } from './model'
 import { patterns, type Rule } from './patterns'
 import { subscriptions, type Sub } from './subs'
 import { Icon } from './tile'
+import { MonthTotal } from './total'
 import { date, eur, month, Num, save, Tabs, weekday, type Screen } from './ui'
 
 const Head = ({ at }: { at: string }) => <><div className="top"><h1>Patterns</h1></div><Tabs at={at} /></>
 
-export function Numbers({ s, today }: Screen) {
+export function Numbers({ s, today, go }: Screen) {
   const m = monthOf(today), spent = spentByDay(s)
   let days = daysOf(m).filter((d) => d < today && known(s, d)), title = month(today)
   if (days.length < 3) { const before = daysOf(addMonths(m, -1)).filter((d) => known(s, d)); if (before.length >= 3) { days = before; title = month(addMonths(m, -1)) } }
-  const which = days[0] ? monthOf(days[0]) : m
   const w = 320 / Math.max(days.length, 10), top = Math.max(1, ...days.map((d) => spent.get(d) ?? 0))
   let run = 0; const ground = days.map((d) => (run += goalOf(s, d) - (spent.get(d) ?? 0))), deep = Math.max(1000, ...ground.map(Math.abs))
-  const inMonth = s.pays.filter((p) => monthOf(p.at) === which && p.is === 'spend'), last = s.pays.filter((p) => monthOf(p.at) === addMonths(which, -1) && p.is === 'spend' && Number(day(p).slice(8)) <= (which === m ? Number(today.slice(8)) : 31))
-  const wasKnown = known(s, `${addMonths(which, -1)}-01`), of = (l: typeof inMonth, id: string | null): number => -l.filter((p) => p.cat === id).reduce((a, p) => a + p.cents, 0)
-  const cats = [...s.cats.map((c) => ({ id: c.id as string | null, name: c.name, color: c.color as string })), { id: null, name: 'Not answered yet', color: 'yolk' }].map((c) => ({ ...c, v: of(inMonth, c.id), d: of(inMonth, c.id) - of(last, c.id) })).filter((c) => c.v > 0).sort((a, b) => b.v - a.v)
-  const total = cats.reduce((a, c) => a + c.v, 0)
   const months = [5, 4, 3, 2, 1, 0].map((n) => monthFacts(s, addMonths(m, -n), today, spent)).filter((f) => f.income !== null && f.kept !== null), high = Math.max(1, ...months.map((f) => f.income ?? 0))
   const times = [['Morning', 5, 12], ['Afternoon', 12, 17], ['Evening', 17, 21], ['Night', 21, 29]] as const, live = s.pays.filter((p) => isDaily(s, p) && p.src !== 'old' && day(p) >= addDays(today, -84))
   const at = (dow: number, a: number, b: number): number => -live.filter((p) => { const h = hour(p), d = h < 5 ? addDays(day(p), -1) : day(p); return (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7 === dow && (h < 5 ? h + 24 : h) >= a && (h < 5 ? h + 24 : h) < b }).reduce((x, p) => x + p.cents, 0)
@@ -27,7 +24,8 @@ export function Numbers({ s, today }: Screen) {
   if (s.hide) return <><Head at="stats" /><p>Amounts are hidden. You can show them again in settings.</p></>
   return (
     <><Head at="stats" />
-      <h2 style={{ marginTop: 0 }}>Spend less, keep more</h2>
+      <MonthTotal s={s} today={today} go={go} now={status().now} />
+      <h2>Spend less, keep more</h2>
       {days.length === 0 ? <p className="soft">This fills in from tomorrow.</p> : <><p className="soft sm" style={{ marginBottom: 12 }}>{title}. Above the line: what each day cost. Below it: what those days left over against your goal.</p>
         <svg viewBox="0 0 320 172" width="100%" role="img" aria-label={`${title}: ${eur(Math.abs(run), true)} ${run >= 0 ? 'left over' : 'over your goals'}`}>
           {days.map((d, i) => { const v = spent.get(d) ?? 0, h = (v / top) * 74; return <rect key={d} x={i * w} y={78 - h} width={w * 0.8} height={h} fill={v > goalOf(s, d) ? 'var(--clay)' : weekend(d) ? 'var(--leaf)' : 'var(--cobalt)'} /> })}<rect y="79" width="320" height="2" fill="var(--ink)" />
@@ -35,9 +33,6 @@ export function Numbers({ s, today }: Screen) {
           <text x="0" y="168" fontSize="12" fill="var(--soft)">{date(days[0] as string)}</text><text x="320" y="168" textAnchor="end" fontSize="12" fill="var(--soft)">{date(days[days.length - 1] as string)}</text></svg><p><b>{eur(Math.abs(run), true)}</b> {run >= 0 ? 'left over so far.' : 'over your goals so far.'}</p></>}
       {months.length > 0 && <><h2>What came in, what you kept</h2><p className="soft sm" style={{ marginBottom: 12 }}>The full bar is the month's income. Yellow is the part you kept{months.some((f) => f.month === m) ? `, for ${month(today)} the forecast` : ''}.</p>
         <svg viewBox="0 0 320 150" width="100%" role="img" aria-label={months.map((f) => `${month(f.month)}: ${eur(f.income ?? 0, true)} in, ${eur(f.kept ?? 0, true)} kept`).join('. ')}>{months.map((f, j) => { const x = j * 54, h = ((f.income ?? 0) / high) * 104, g = (Math.max(0, Math.min(f.kept ?? 0, f.income ?? 0)) / high) * 104, on = f.month === m; return <g key={f.month}><rect x={x} y={126 - h} width="46" height={Math.max(0, h - g)} fill={on ? 'var(--cobalt)' : 'var(--pale)'} /><rect x={x} y={126 - g} width="46" height={g} fill="var(--yolk)" /><text x={x + 23} y={119 - h} textAnchor="middle" fontSize="12.5" fill="var(--ink)">{eur(f.income ?? 0, true).replace(/\s?€/, '')}</text><text x={x + 23} y="144" textAnchor="middle" fontSize="13" fontWeight={on ? 700 : 400} fill={on ? 'var(--ink)' : 'var(--soft)'}>{month(f.month).slice(0, 3)}</text></g> })}</svg></>}
-      {total > 0 && <><h2>Where it went</h2><div style={{ display: 'flex', gap: 2, height: 36 }} aria-hidden="true">{cats.map((c) => <i key={c.id ?? ''} style={{ flex: c.v, background: `var(--${c.color})`, minWidth: 2 }} />)}</div>
-        {cats.map((c) => <div key={c.id ?? ''} className="row" style={{ padding: '9px 0 0', alignItems: 'center' }}><span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Icon of={c.id ?? 'ask'} color={c.color} size={26} />{c.name}</span><span className="r"><b>{eur(c.v, true)}</b>{wasKnown && <span className="soft sm" style={{ display: 'inline-block', width: 92 }}>{Math.abs(c.d) < 50 ? 'same as' : `${c.d > 0 ? '+' : '−'}${eur(Math.abs(c.d), true)} vs`} {month(addMonths(which, -1)).slice(0, 3)}</span>}</span></div>)}
-        {wasKnown && which === m && <p className="soft sm" style={{ marginTop: 10 }}>Compared with the same days of {month(addMonths(m, -1))}.</p>}</>}
       <h2>When you spend</h2>{!enough ? <p className="soft">After ten days with payments you see here which hours cost you most.</p> : <><svg viewBox="0 0 320 172" width="100%" role="img" aria-label="Spending by day of the week and time of day">{times.map(([t], r) => <g key={t}><text x="0" y={r * 36 + 22} fontSize="13" fill="var(--soft)">{t}</text>{cells[r]?.map((v, d) => <rect key={d} x={74 + d * 35.5} y={r * 36} width="33.5" height="34" fill={d > 4 ? 'var(--leaf)' : 'var(--cobalt)'} opacity={0.08 + (v / hot) * 0.92} />)}</g>)}{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <text key={i} x={90 + i * 35.5} y="162" fontSize="13" textAnchor="middle" fill="var(--soft)">{d}</text>)}</svg>
         <p className="sm">{weekday(addDays('2026-12-21', hd))} {times[hr]?.[0].toLowerCase()}s cost you the most.</p></>}</>
   )

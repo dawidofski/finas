@@ -30,6 +30,13 @@ export function compare(s: State, per: Per, start: string, back: number, now: st
   return { now: side(start), then: side(move(per, start, -back)), running }
 }
 
+export interface Slice { id: string | null; name: string; color: string; cents: number }
+/** Payments by category, always in the same order, so that two months can be laid side by side. Null: no category, or one that is gone. */
+export function byCategory(s: State, l: Payment[]): Slice[] {
+  const of = (id: string | null): number => total(l.filter((p) => (id === null ? !s.cats.some((c) => c.id === p.cat) : p.cat === id)))
+  return [...s.cats.map((c) => ({ id: c.id as string | null, name: c.name, color: c.color as string })), { id: null, name: 'Not answered yet', color: 'yolk' }].map((c) => ({ ...c, cents: of(c.id) }))
+}
+
 export interface Bar { start: string; cents: number; /** None of its days were seen, so nothing is known about it. */ blank: boolean }
 export function bars(s: State, per: Per, today: string, fixed: boolean): Bar[] {
   const n = { day: 14, week: 12, month: 12, year: 5 }[per], here = startOf(per, today), first = move(per, here, 1 - n)

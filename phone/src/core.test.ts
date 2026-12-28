@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays } from '../../src/lib/dates'
-import { bars, compare, total } from './periods'
+import { bars, byCategory, compare, total } from './periods'
 import { budgetGoal, followBudgets, forecast, goalOf, incomeMonth, monthFacts, savedNow, streak, unusual, weekend, weekOf } from './figures'
 import { keyOf } from './guess'
 import { empty, type Payment, type State } from './model'
@@ -229,6 +229,11 @@ describe('one period beside another', () => {
     expect(compare(s, 'month', '2026-12-01', 1, at, false).then).toMatchObject({ seen: 0, of: 23 })
     expect(v(compare(s, 'month', '2026-12-01', 1, at, true))[0]).toBe(88800)
     expect(compare(s, 'month', '2027-03-01', 1, '2027-03-31T10:00', false).then).toMatchObject({ end: '2027-02-28', of: 28 })
+  })
+  it('splits a month by category without losing a cent, bills and unanswered ones too', () => {
+    const x = { ...s, pays: [...s.pays, pay('2026-12-20T10:00', -250, 'B', null), pay('2026-12-20T11:00', -150, 'C', 'gone'), pay('2026-12-20T12:00', 5000, 'D', null, { is: 'income' })] }, m = compare(x, 'month', '2026-12-01', 1, at, true).now.part, l = byCategory(x, m)
+    expect(l.filter((c) => c.cents > 0).map((c) => [c.id, c.cents])).toEqual([['food', 8800], ['home', 80000], [null, 400]])
+    expect(l.reduce((n, c) => n + c.cents, 0)).toBe(total(m))
   })
   it('draws what it never saw as unknown, not as nothing spent', () => {
     expect(bars(s, 'month', T, false).slice(-3).map((b) => [b.start, b.cents, b.blank])).toEqual([['2026-10-01', 0, true], ['2026-11-01', 0, false], ['2026-12-01', 8800, false]])

@@ -29,6 +29,8 @@ function hits(s: State, today: string, noAmount = false): Payment[] {
 /** The list opens on this month; a search looks through everything. */
 const base = (): 'all' | 'month' => (F.search ? 'all' : 'month')
 const clear = (): void => { F.when = base(); F.from = ''; F.to = ''; F.day = 'all'; F.time.clear(); F.cat.clear(); F.min = 0; F.max = Infinity }
+/** The list, opened on one category between two days. */
+export const only = (cat: string | null, from: string, to: string): void => { F.search = false; F.find = ''; clear(); F.when = 'dates'; F.from = from; F.to = to; F.cat.add(cat ?? 'none') }
 const count = (): number => Number(F.when !== base()) + Number(F.day !== 'all') + F.time.size + F.cat.size + Number(F.min > 0 || F.max < Infinity)
 const flip = <T,>(set: Set<T>, v: T): void => { if (!set.delete(v)) set.add(v) }
 
