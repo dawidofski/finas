@@ -53,8 +53,9 @@ export function put(s: State, p: Payment): { state: State; same: boolean } {
   // The two apps may spell a shop differently: what the owner said about one spelling holds for the other.
   const here = s.places[q.key]?.cat, there = s.places[p.key]?.cat, near = samePlace(p, q)
   const { sure, ...rest } = q
-  const joined: Payment = near && here === undefined && there !== undefined && q.is === 'spend' && (q.cat === null || sure !== undefined) ? { ...rest, cat: there, twin: p } : { ...q, twin: p }
-  const places = near && here !== undefined && there === undefined ? { ...s.places, [p.key]: { ...s.places[p.key], cat: here } } : s.places
+  const joined: Payment = near && !s.places[q.key]?.mixed && here === undefined && there !== undefined && q.is === 'spend' && (q.cat === null || sure !== undefined) ? { ...rest, cat: there, twin: p } : { ...q, twin: p }
+  const mixed = near && (s.places[q.key]?.mixed || s.places[p.key]?.mixed)
+  const places = mixed ? { ...s.places, [q.key]: differs(s.places[q.key]), [p.key]: differs(s.places[p.key]) } : near && here !== undefined && there === undefined ? { ...s.places, [p.key]: { ...s.places[p.key], cat: here } } : s.places
   return { state: { ...s, places, pays: s.pays.map((x) => (x.id === q.id ? joined : x)) }, same: true }
 }
 /** The owner says the two were different payments after all. */
@@ -139,25 +140,52 @@ const marked = (s: State, p: Payment, right: boolean, today: string): State => {
   return { ...s, score: { ...s.score, [w]: [n + 1, ok + (right ? 1 : 0)] } }
 }
 
+type Place = State['places'][string]
+const always = (v: Place | undefined, cat: string): Place => { const { mixed: _, ...rest } = v ?? {}; return { ...rest, cat } }
+const differs = (v: Place | undefined): Place => { const { cat: _, ...rest } = v ?? {}; return { ...rest, mixed: true } }
+/** The same for each name the place goes by: ING and Google Wallet may spell it differently. */
+const placed = (s: State, p: Payment, f: (v: Place | undefined) => Place): State['places'] =>
+  ({ ...s.places, [p.key]: f(s.places[p.key]), ...(p.twin && samePlace(p, p.twin) ? { [p.twin.key]: f(s.places[p.twin.key]) } : {}) })
+const filed = (p: Payment, cat: string): Payment => { const { sure: _, ...rest } = p; return { ...rest, cat } }
+const alike = (p: Payment) => (x: Payment): boolean => x.id !== p.id && x.key === p.key && x.is === 'spend'
+
 /**
- * The owner says what a payment is for. Every payment to the same place that they did not decide on separately follows, and so
- * do the ones to come. A person is not a place: money sent to someone is filed one payment at a time.
+ * The owner says what a payment is for. The first answer about a place is taken for the place: payments there without a category
+ * get it, and so do the ones to come. An answer never changes the category another payment already has. When it differs from one,
+ * different things are bought there, and from then on each payment is filed by itself. A person is not a place: money sent to
+ * someone is always filed one payment at a time.
  */
 export function setCategory(s: State, id: string, cat: string, today: string): State {
   const p = s.pays.find((x) => x.id === id)
   if (!p) return s
-  const person = isPerson(p)
-  const before = s.places[p.key]?.cat
-  const state = marked(s, p, p.cat === cat, today)
+  const state = marked(s, p, p.cat === cat, today), here = s.pays.filter(alike(p))
+  // What the bank of the web app's days called it says little about the place, unless the owner's answer was the same.
+  const mixed = s.places[p.key]?.mixed === true || here.some((x) => x.cat !== null && x.cat !== cat && (x.src !== 'old' || x.cat === s.places[p.key]?.cat))
+  const follow = !mixed && !isPerson(p)
   return {
     ...state,
-    places: person ? state.places : { ...state.places, [p.key]: { ...state.places[p.key], cat }, ...(p.twin && samePlace(p, p.twin) ? { [p.twin.key]: { ...state.places[p.twin.key], cat } } : {}) },
-    pays: state.pays.map((x) => {
-      if (x.id !== id && (person || x.key !== p.key || x.is !== 'spend' || (x.sure === undefined && x.cat !== null && x.cat !== before))) return x
-      const { sure: _, ...rest } = x
-      return { ...rest, cat }
-    }),
+    places: isPerson(p) ? state.places : placed(state, p, (v) => (mixed ? differs(v) : always(v, cat))),
+    pays: state.pays.map((x) => (x.id === id ? { ...filed(x, cat), said: true } : follow && alike(p)(x) && (x.cat === null || x.cat === cat) ? filed(x, cat) : x)),
   }
+}
+/** The owner says the answer holds for the whole place after all. Payments they filed one by one stay as they are. */
+export function forAll(s: State, id: string): State {
+  const p = s.pays.find((x) => x.id === id), cat = p?.cat
+  if (!p || !cat || isPerson(p)) return s
+  return { ...s, places: placed(s, p, (v) => always(v, cat)), pays: s.pays.map((x) => (x.id === id || (alike(p)(x) && !x.said) ? filed(x, cat) : x)) }
+}
+/** The owner says the answer was for this payment only. The ones that had followed it are guesses again, or have no category. */
+export function onlyThis(s: State, id: string): State {
+  const p = s.pays.find((x) => x.id === id), was = p && s.places[p.key]?.cat
+  if (!p || isPerson(p)) return s
+  const followed = (x: Payment): boolean => alike(p)(x) && !x.said && x.cat !== null && x.cat === was && x.cat === p.cat
+  const state: State = { ...s, places: placed(s, p, differs), pays: s.pays.map((x) => (x.id === id ? { ...x, said: true } : x)) }
+  const rest = { ...state, pays: state.pays.filter((x) => !followed(x)) }
+  return { ...state, pays: state.pays.map((x) => {
+    if (!followed(x)) return x
+    const g = guess(rest, x.key, `${x.raw?.[0] ?? ''} ${x.name}`), { sure: _, ...bare } = x
+    return g ? { ...bare, cat: g.cat, ...(g.sure === undefined ? {} : { sure: g.sure }) } : x.src === 'old' ? x : { ...bare, cat: null }
+  }) }
 }
 /** Payments to look back on: a week old or more, above the owner's amount, no fixed cost, not answered. After five weeks they are let go. */
 export const worthDue = (s: State, today: string): Payment[] => {
@@ -194,7 +222,7 @@ export function turn(s: State, id: string, is: Is): State {
     ...s, taught: t ? [t, ...s.taught.filter((x) => x.re !== t.re)] : s.taught, places: { ...s.places, [key]: { ...s.places[key], is, stocks: false } },
     pays: s.pays.map((x) => {
       if (x.id !== id && !same(x)) return x
-      const { sure: _, month: __, stocks: ___, ...rest } = x
+      const { sure: _, month: __, stocks: ___, said: ____, ...rest } = x
       return { ...rest, key, cents: -x.cents, is, cat: is === 'spend' ? s.places[key]?.cat ?? null : null }
     }),
   }
@@ -240,10 +268,10 @@ export function tellPayment(s: State, p: Payment, today: string): Tell {
   const said = `${p.name}, ${eur(-p.cents)}.${odd ? ` You usually pay about ${eur(odd.usual)}.` : ''}`
   if (cat && p.sure === undefined) return { ...base, title, body: `${said} ${cat.name}.`, actions: [] }
   const first = cat ? [{ label: 'Right', do: `cat|${p.id}|${cat.id}` }] : []
-  // The ones used most come first, so a category the owner made gets a button too.
-  const used = (id: string): number => s.pays.filter((x) => x.cat === id && x.sure === undefined).length
+  // The ones used most come first, so a category the owner made gets a button too. Those used at this very place come before all.
+  const used = (id: string): number => s.pays.filter((x) => x.cat === id && x.sure === undefined).reduce((a, x) => a + (x.key === p.key ? 1e6 : 1), 0)
   const usual = s.cats.filter((c) => c.id !== p.cat && !c.fixed).sort((a, b) => used(b.id) - used(a.id)).slice(0, cat ? 1 : 2).map((c) => ({ label: c.name, do: `cat|${p.id}|${c.id}` }))
-  return { ...base, title, body: cat ? `${said} ${cat.name}?` : `${said} What kind of place is it?`, actions: [...first, ...usual, { label: 'More', do: `open|payment/${p.id}` }] }
+  return { ...base, title, body: cat ? `${said} ${cat.name}?` : `${said} ${s.places[p.key]?.mixed ? 'What was it for?' : 'What kind of place is it?'}`, actions: [...first, ...usual, { label: 'More', do: `open|payment/${p.id}` }] }
 }
 
 /** Once a day: what is about to be charged, and what looks like a new subscription. Each is said a single time. */

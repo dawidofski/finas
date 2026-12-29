@@ -10,7 +10,7 @@ import { chance, patterns } from './patterns'
 import { read, teach } from './read'
 import { summaryOf } from './share'
 import { subscriptions } from './subs'
-import { addCategory, apply, fillIn, morning, note, readAgain, rescue, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, worthDue, type Notice } from './work'
+import { addCategory, apply, fillIn, forAll, morning, note, onlyThis, readAgain, rescue, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, worthDue, type Notice } from './work'
 
 // Every name, amount and sentence here is invented.
 const T = '2026-12-23'
@@ -64,6 +64,51 @@ describe('taking payments in', () => {
     s = setCategory(s, s.pays[2]!.id, 'shop', T)
     s = take(s, [notice('Compra de 1,00 € en Krokodil'), notice('Has enviado 5 € a Persona Ejemplo', `${T} 15:00`, 'Bizum')]).state
     expect(s.pays.map((p) => [p.cat, p.sure])).toEqual([['fun', undefined], ['fun', undefined], ['shop', undefined], ['fun', undefined], [null, undefined]])
+  })
+  describe('a shop that sells different things', () => {
+    const buy = (at: string, sum = '9,00', who = 'AMAZON'): Notice => notice(`Compra de ${sum} € en ${who}`, `${T} ${at}`)
+    const three = (): State => take(fresh(), [buy('09:00'), buy('10:00'), buy('11:00')]).state
+    const cats = (s: State): (string | number | null | undefined)[][] => s.pays.map((p) => [p.cat, p.sure])
+    it('changes only the payment that was tapped, and asks about the next', () => {
+      let s = three()
+      expect(cats(s)).toEqual([['shop', 80], ['shop', 80], ['shop', 80]])
+      s = setCategory(s, s.pays[1]!.id, 'fun', T)
+      expect(cats(s)).toEqual([['shop', 80], ['fun', undefined], ['shop', 80]])
+      s = take(s, [buy('12:00')]).state
+      expect(cats(s)[3]).toEqual(['shop', 50])
+      expect(tellPayment(s, s.pays[3]!, T).actions.map((x) => x.label)).toEqual(['Right', 'Fun', 'More'])
+      s = apply(s, `cat|${s.pays[3]!.id}|shop`, T)
+      expect(cats(s)).toEqual([['shop', 80], ['fun', undefined], ['shop', 80], ['shop', undefined]])
+    })
+    it('keeps to that when the shop was taught as a whole before', () => {
+      let s = three()
+      s = setCategory(s, s.pays[0]!.id, 'shop', T)
+      expect(s.places['AMAZON']).toEqual({ cat: 'shop' })
+      s = setCategory(s, s.pays[2]!.id, 'fun', T)
+      expect([s.pays.map((p) => p.cat), s.places['AMAZON']]).toEqual([['shop', 'shop', 'fun'], { mixed: true }])
+    })
+    it('undoes what an earlier version spread over all of them, and keeps what is set one by one', () => {
+      const old = three()
+      let s: State = { ...old, places: { AMAZON: { cat: 'fun' } }, pays: old.pays.map(({ sure: _, ...p }) => ({ ...p, cat: 'fun' })) }
+      s = onlyThis(s, s.pays[0]!.id)
+      expect(cats(s)).toEqual([['fun', undefined], ['shop', 50], ['shop', 50]])
+      s = setCategory(s, s.pays[1]!.id, 'health', T); s = setCategory(s, s.pays[2]!.id, 'shop', T)
+      s = forAll(s, s.pays[2]!.id)
+      expect([cats(s).map((c) => c[0]), s.places['AMAZON']]).toEqual([['fun', 'health', 'shop'], { cat: 'shop' }])
+    })
+    it('leaves the others without a category when nothing is known of the shop', () => {
+      let s = take(fresh(), [buy('09:00', '9,00', 'KROKODIL'), buy('10:00', '9,00', 'KROKODIL')]).state
+      s = onlyThis(setCategory(s, s.pays[0]!.id, 'fun', T), s.pays[0]!.id)
+      s = take(s, [buy('11:00', '9,00', 'KROKODIL')]).state
+      expect(cats(s)).toEqual([['fun', undefined], [null, undefined], [null, undefined]])
+    })
+    it('holds for the name Google Wallet gives the shop too', () => {
+      let s = three()
+      s = setCategory(s, s.pays[1]!.id, 'fun', T)
+      s = take(s, [buy('12:00', '7,77'), { ...notice('7,77 € con Visa ••1234', `${T} 12:00`, 'Amazon Tienda'), src: 'wallet' }]).state
+      expect(s.pays).toHaveLength(4)
+      expect(s.places[s.pays[3]!.twin!.key]).toEqual({ mixed: true })
+    })
   })
   it('keeps count of right and wrong guesses', () => {
     let s = take(fresh(), [notice('Compra de 9,00 € en BAR UNO'), notice('Compra de 9,00 € en BAR DOS')]).state

@@ -17,6 +17,8 @@ export interface Payment {
   src: 'notice' | 'cash' | 'old'
   /** How sure the app was of the category it chose, in percent. Absent once the owner has said. */
   sure?: number
+  /** The owner chose the category of this very payment, so no answer about another one changes it. */
+  said?: true
   /** Income only: the month it is for, when that is not the month it arrived in. */
   month?: string
   /** What the notification said, so that it can be read again. */
@@ -70,7 +72,7 @@ export interface State {
   unread: Unread[]
   taught: Taught[]
   /** What the owner said about a place, by key. */
-  places: Record<string, { cat?: string; is?: Is; /** Money to or from Trading 212, or said not to be. */ stocks?: boolean }>
+  places: Record<string, { cat?: string; /** Different things are bought there, so every payment is filed by itself. Never beside `cat`. */ mixed?: true; is?: Is; /** Money to or from Trading 212, or said not to be. */ stocks?: boolean }>
   /** Places paid again and again. How often is the owner's word; 'yes' leaves that to be worked out from the dates. */
   subs: Record<string, 'yes' | 'no' | Every>
   /** The stretches of days the app knows about. `to` null is still running. Days outside them are unknown, not free. `old` is the web app's. */

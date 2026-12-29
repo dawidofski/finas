@@ -47,9 +47,9 @@ export function Share({ s }: Screen) {
 
 export function Learned({ s, today }: Screen) {
   const weeks = Object.entries(s.score).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-8), pct = weeks.map(([, [n, ok]]) => Math.round((ok / n) * 100)), answered = weeks.reduce((a, [, [n]]) => a + n, 0)
-  const f = forecast(s, today, Number(status().now.slice(11, 13))), g = goalOf(s, today), places = Object.entries(s.places).filter(([, v]) => v.cat !== undefined || v.is !== undefined)
+  const f = forecast(s, today, Number(status().now.slice(11, 13))), g = goalOf(s, today), places = Object.entries(s.places).filter(([, v]) => v.cat !== undefined || v.mixed || v.is !== undefined)
   const nameOf = (key: string): string => s.pays.find((p) => p.key === key)?.name ?? key
-  const says = (v: { cat?: string; is?: string; stocks?: boolean }): string => v.stocks ? 'Goes to Trading 212, not spending' : v.cat !== undefined ? s.cats.find((c) => c.id === v.cat)?.name ?? 'A category you removed' : v.is === 'income' ? 'Counts as income' : v.is === 'back' ? 'Pays you back, not income' : v.is === 'own' ? 'Your own account, not counted' : 'Spending'
+  const says = (v: { cat?: string; mixed?: true; is?: string; stocks?: boolean }): string => v.stocks ? 'Goes to Trading 212, not spending' : v.cat !== undefined ? s.cats.find((c) => c.id === v.cat)?.name ?? 'A category you removed' : v.mixed ? 'Differs, so each payment is asked' : v.is === 'income' ? 'Counts as income' : v.is === 'back' ? 'Pays you back, not income' : v.is === 'own' ? 'Your own account, not counted' : 'Spending'
   const forget = (key: string) => () => save((x) => { const { [key]: _, ...rest } = x.places; return { ...x, places: rest } })
   const x = (i: number): number => 6 + (i / Math.max(1, pct.length - 1)) * 308, y = (v: number): number => 92 - v * 0.8, top = Math.max(g * 1.5, (f?.high ?? 0) * 1.2, 1)
   return (

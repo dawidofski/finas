@@ -28,14 +28,25 @@ const bare = (key: string): string[] => key.split(' ').filter((w) => w.length > 
 export const modelOf = (s: State): Model =>
   train(s.pays.flatMap((p) => (p.is === 'spend' && p.cat !== null && p.sure === undefined ? [{ tokens: bare(p.key), categoryId: p.cat }] : [])))
 
+/** Where different things are bought: what it was most often, by the owner's own answers. Always a question, and none after a single answer. */
+function usualAt(s: State, key: string, has: (id: string | undefined) => id is string): { cat: string; sure: number } | null {
+  const by = new Map<string, number>()
+  for (const p of s.pays) if (p.key === key && p.is === 'spend' && p.cat !== null && p.sure === undefined && has(p.cat)) by.set(p.cat, (by.get(p.cat) ?? 0) + 1)
+  const all = [...by.values()].reduce((a, b) => a + b, 0), top = [...by].sort((a, b) => b[1] - a[1])[0]
+  return top && all > 1 ? { cat: top[0], sure: Math.min(95, Math.round((top[1] / all) * 100)) } : null
+}
+
 /** The category a new payment most likely has. `sure` is absent when the owner said it. Null: ask. */
 export function guess(s: State, key: string, description: string, model: Model = modelOf(s)): { cat: string; sure?: number } | null {
   const has = (id: string | undefined): id is string => id !== undefined && s.cats.some((c) => c.id === id)
   const told = s.places[key]?.cat
   if (has(told)) return { cat: told }
+  const mixed = s.places[key]?.mixed === true
+  if (mixed) { const most = usualAt(s, key, has); if (most) return most }
   const said = fold(`${key} ${description}`).toUpperCase()
   const known = KNOWN.find(([cat, re]) => re.test(said) && has(cat))
-  if (known) return { cat: known[0], sure: 80 }
+  if (known) return { cat: known[0], sure: mixed ? 50 : 80 }
+  if (mixed) return null
   const learned = classify(bare(key), model)
   return learned && has(learned.categoryId) ? { cat: learned.categoryId, sure: learned.confidence } : null
 }

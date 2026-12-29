@@ -102,7 +102,7 @@ export function goesThere(s: State, key: string, words: string): boolean {
   const told = s.places[key]
   return told?.stocks ?? ((told?.is === undefined || told.is === 'own') && NAME.test(fold(words).toUpperCase()))
 }
-const there = (p: Payment): Payment => { const { sure: _, month: __, label: ___, plan: ____, worth: _____, ...rest } = p; return { ...rest, is: 'own', cat: null, stocks: true } }
+const there = (p: Payment): Payment => { const { sure: _, month: __, label: ___, plan: ____, worth: _____, said: ______, ...rest } = p; return { ...rest, is: 'own', cat: null, stocks: true } }
 /** What was read before the app knew of this: such a payment was taken for spending, or for money to be explained. */
 export function sweep(s: State): State {
   const hit = (p: Payment): boolean => !isStocks(p) && (p.is === 'spend' || p.is === 'ask' || p.is === 'own') && goesThere(s, p.key, [p.name, ...(p.raw ?? [])].join(' '))

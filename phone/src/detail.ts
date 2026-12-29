@@ -85,6 +85,7 @@ function sureOf(s: State, p: Payment): boolean | null {
   if (p.is === 'back') return categoryOf(s, p) ? false : null
   if (p.is !== 'spend' || p.cat === null) return null
   if (p.sure !== undefined) return false
+  if (p.said) return true
   return (p.src === 'old' || (p.src === 'cash' && p.cat === 'other')) && s.places[p.key]?.cat !== p.cat ? null : true
 }
 
