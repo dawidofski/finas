@@ -90,7 +90,7 @@ export function Backup({ s, today, go }: Screen) {
       if ((b as { format?: string }).format === 'finance-encrypted') { const c = checkEnvelope(b); if (!c.ok) return say(c.detail); const o = await decryptEnvelope(c.envelope, open); if (!o.ok) return say(o.detail); b = o.bundle }
       const mine = b as { format?: string; on?: string; state?: State }
       if (mine.format === BACKUP && mine.state?.v === 1) {
-        const st = mine.state, back = (): void => { save((x) => putBack(x, st, mine.on ?? today, today, x.pass ?? open)); go('home') }
+        const st = mine.state, back = (): void => { save((x) => putBack(x, st, mine.on ?? today, today, x.pass ?? open)); phone.stocksWhole(); go('home') }
         return setTake({ text: `This backup has ${st.pays.length} payments. It replaces everything in the app now (${s.pays.length} payments).`, do: back })
       }
       const old = readOld(b)

@@ -41,6 +41,8 @@ export function takeStocks(s: State, all: readonly Got[]): State {
   let state = s
   for (const g of all) {
     const v = total(g.value), currency = g.value.currency
+    // Only the newest movements, and nothing to add them to: a sum of those would be wrong.
+    if (!g.fresh && !g.other && !state.stocks) continue
     if (v === null || typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) continue
     const was = g.other ? null : state.stocks, had = was?.moves ?? [], items = g.items.flatMap(moveOf)
     const said = new Map(had.map((m) => [m.id, m])), seen = new Set<string>()

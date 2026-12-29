@@ -14,7 +14,7 @@ const typed = (acc: string, date: string, cents: number, at?: string): Balance =
 const fresh = (over: Partial<State> = {}): State => ({ ...empty(), set: true, cover: [{ from: '2026-12-01', to: null }], ...over })
 const said = (s: State, at: string, text: string): State => take(s, [{ n: ++n + s.last, id: `n${n}`, at: `${at} 12:00`, title: 'ING', text }]).state
 const item = (type: string, on: string, amount: number, currency = 'EUR'): Item => ({ type, dateTime: `${on}T10:00:00.000Z`, amount, currency, reference: `r${++n}` })
-const got = (at: string, total: number, items: Item[] = [], over: Partial<Got> = {}): Got => ({ n: ++n, at, fresh: false, other: false, value: { totalValue: total, currency: 'EUR', cash: { availableToTrade: 0, inPies: 0, reservedForOrders: 0 }, investments: { currentValue: total } }, items, ...over })
+const got = (at: string, total: number, items: Item[] = [], over: Partial<Got> = {}): Got => ({ n: ++n, at, fresh: true, other: false, value: { totalValue: total, currency: 'EUR', cash: { availableToTrade: 0, inPies: 0, reservedForOrders: 0 }, investments: { currentValue: total } }, items, ...over })
 const rows = (s: State, t = T) => wealthOf(s, t).map((r) => [r.month, r.savingsCents, r.how, r.investedPaidInCents, r.investedValueCents, r.putAsideCents])
 const head = (s: State, t = T) => { const w = wealthShare(s, t); return w.hidden ? null : w.wealth.head }
 
@@ -91,10 +91,13 @@ describe('Trading 212', () => {
     expect(worth(takeStocks(base, [got('2027-04-30T09:00', 0, [], { value: { ...v, totalValue: 108 } })]), '2027-04')?.cents).toBe(10800)
   })
   it('reads the same movement once, and starts again for another account', () => {
-    const d = item('DEPOSIT', '2027-02-03', 500), s = takeStocks(takeStocks(base, [got('2027-05-01T09:00', 5, [d], { fresh: true })]), [got('2027-05-02T09:00', 5, [item('DEPOSIT', '2027-05-01', 1), d])])
+    const d = item('DEPOSIT', '2027-02-03', 500), s = takeStocks(takeStocks(base, [got('2027-05-01T09:00', 5, [d], { fresh: true })]), [got('2027-05-02T09:00', 5, [item('DEPOSIT', '2027-05-01', 1), d], { fresh: false })])
     expect(s.stocks?.moves).toHaveLength(2)
     const other = takeStocks(s, [got('2027-05-03T09:00', 5, [item('DEPOSIT', '2027-03-03', 9)], { fresh: true, other: true })])
     expect([other.stocks?.moves.length, other.stocks?.values.length]).toEqual([1, 1])
+  })
+  it('waits for the whole history when what it had is gone, as after an older backup', () => {
+    expect(takeStocks(base, [got('2027-05-02T09:00', 5, [item('DEPOSIT', '2027-05-01', 1)], { fresh: false })])).toBe(base)
   })
   it('asks about a kind of movement it does not know, and knows no total until then', () => {
     const s = takeStocks(base, [got('2027-05-10T09:00', 5, [item('DEPOSIT', '2027-02-03', 500), item('TRANSFER', '2027-03-03', 40)], { fresh: true })])

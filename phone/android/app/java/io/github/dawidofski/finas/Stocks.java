@@ -92,6 +92,13 @@ public final class Stocks extends JobService {
         return "ok";
     }
 
+    /** The page went back to a backup, so what it has may be older than what this remembers having given it. */
+    static synchronized void whole(Context c) {
+        if (!prefs(c).getString("state", "none").equals("on")) return;
+        prefs(c).edit().remove("newest").remove("got").putLong("okAt", 0).putLong("tryAt", 0).commit();
+        schedule(c, REST_MS);
+    }
+
     /** Forgets the key. What it brought in is the page's to keep or drop. */
     static synchronized void forget(Context c) {
         String acc = prefs(c).getString("acc", null); // so that a key of another account does not add to this one's figures later
@@ -224,6 +231,7 @@ public final class Stocks extends JobService {
     /** Only if the key was not changed or forgotten in the meantime. */
     private static synchronized void save(Context c, String box, String acc, JSONObject one, JSONArray items) throws JSONException {
         if (!prefs(c).getString("box", "").equals(box)) return;
+        if (!one.getBoolean("fresh") && prefs(c).getString("newest", "").isEmpty()) return; // a backup came back while this was fetched
         SharedPreferences.Editor e = prefs(c).edit().putString("got", new JSONArray(got(c)).put(one).toString()).putString("acc", acc).putLong("okAt", one.getLong("n"));
         // Next time it can stop at the newest one it knows, as long as the newest come first. If they do not, it reads them all.
         boolean down = items.length() > 0;

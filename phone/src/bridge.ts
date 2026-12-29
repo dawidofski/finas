@@ -28,6 +28,8 @@ export interface Phone {
   stocksTaken(n: number): void
   stocksConnect(key: string, secret: string): void
   stocksForget(): void
+  /** Reads the whole history again: what was here has been replaced by a backup. */
+  stocksWhole(): void
   tell(json: string): void
   untell(id: string): void
   status(): string
@@ -58,7 +60,7 @@ function pretend(): Phone {
     notices: (after) => JSON.stringify((p.notices ?? []).filter((n) => n.n > after)), actions: () => '[]',
     wallet: () => {}, widget: (j) => { p.widget = JSON.parse(j) }, share: (j) => { p.share = JSON.parse(j) }, apps: () => JSON.stringify(p.apps ?? []), allow: (id, on) => { p.apps = (p.apps ?? []).map((a) => (a.id === id ? { ...a, on, pays: on && a.pays, wealth: on && !!a.wealth } : a)) }, detail: (j) => { p.detail = JSON.parse(j) }, wealth: (j) => { p.wealth = JSON.parse(j) }, allowWealth: (id, wealth) => { p.apps = (p.apps ?? []).map((a) => (a.id === id ? { ...a, wealth: a.on && wealth } : a)) }, allowPays: (id, pays) => { p.apps = (p.apps ?? []).map((a) => (a.id === id ? { ...a, pays: a.on && pays } : a)) }, tell: (j) => { (p.told ??= []).push(JSON.parse(j) as Tell) }, untell: () => {},
     stocks: () => JSON.stringify(p.link ?? { state: 'none', why: '', ok: null }), stocksGot: () => JSON.stringify(p.got ?? []), stocksTaken: () => { p.got = [] },
-    stocksConnect: () => { p.link = { state: 'on', why: '', ok: null }; setTimeout(() => window.onPhone?.('stocks', 'ok'), 300) }, stocksForget: () => { p.link = { state: 'none', why: '', ok: null } },
+    stocksConnect: () => { p.link = { state: 'on', why: '', ok: null }; setTimeout(() => window.onPhone?.('stocks', 'ok'), 300) }, stocksWhole: () => {}, stocksForget: () => { p.link = { state: 'none', why: '', ok: null } },
     status: () => JSON.stringify({ access: true, bank: true, wallet: true, version: '1.0', tell: true, widget: false, now, ...p.status }), ask: () => {},
     saveFile: (_, text) => { p.file = text }, overwrite: () => false, openFile: () => { if (p.file) window.onPhone?.('file', p.file) }, done: () => {},
   }

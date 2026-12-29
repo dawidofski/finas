@@ -66,6 +66,7 @@ public final class Bridge {
     @JavascriptInterface public String stocks() throws JSONException { return Stocks.status(c); }
     @JavascriptInterface public String stocksGot() { return Stocks.got(c); }
     @JavascriptInterface public void stocksTaken(double n) throws JSONException { Stocks.taken(c, (long) n); }
+    @JavascriptInterface public void stocksWhole() { Stocks.whole(c); }
     @JavascriptInterface public void stocksForget() { Stocks.forget(c); }
     @JavascriptInterface public void stocksConnect(String key, String secret) {
         if (main == null) return;
