@@ -4,7 +4,9 @@ import { status, phone } from './bridge'
 import { compare, endOf, startOf, total } from './periods'
 import { day, sorted, type Per, type State } from './model'
 import { apply, note, worthDue } from './work'
+import { AskPayer } from './savings'
 import { Art, Tile } from './tile'
+import { balanceDue } from './wealth'
 import { Back, date, eur, month, Num, Row, save, Switch, typed, weekday, type Screen } from './ui'
 
 const Gear = ({ go }: { go: Screen['go'] }) => <button aria-label="Settings" onClick={() => go('sources')}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.5" /><circle cx="9" cy="17" r="2.5" /></svg></button>
@@ -85,6 +87,8 @@ export function Home({ s, today, go }: Screen) {
           {c.budget !== null && <div className="bar" style={{ ['--c' as string]: `var(--${c.color})`, marginTop: 6 }}><i style={{ width: `${Math.min(100, c.budget > 0 ? (v / c.budget) * 100 : 100)}%` }} />{!c.fixed && per !== 'day' && <b style={{ left: `${pace * 100}%` }} />}</div>}</div>)}
         {budgets.some((b) => b.c.budget !== null && !b.c.fixed) ? <p className="soft sm">The line marks today. Left of it, you are on pace.</p> : <button className="link" onClick={() => go('cats')}>Set budgets</button>}</div>
       {due && <><h2>Was it worth it?</h2><p><b>{due.name}</b>, <Money s={s} cents={-due.cents} /> on {date(day(due))}.</p><div className="chips wrap" style={{ marginTop: 10 }}>{([['yes', 'Yes'], ['no', 'No'], ['skip', 'Skip']] as const).map(([k, t]) => <button key={k} className="chip" onClick={() => save((x) => note(x, due.id, { worth: k }))}>{t}</button>)}</div></>}
+      <AskPayer s={s} go={go} />
+      {balanceDue(s, today) && <><h2>What is in your accounts?</h2><p className="sm">The last balance is missing or more than 35 days old.</p><button className="link" onClick={() => go('savings')}>Type the balances</button></>}
       <div className="row"><h2>Just in</h2>{asking > 0 && <span className="sm soft">{asking} to answer</span>}</div>
       {newest.length === 0 && <p className="soft">Nothing yet. The next notification of a payment shows up here.</p>}
       {newest.map((p) => <div key={p.id}><Row s={s} p={p} go={go} />

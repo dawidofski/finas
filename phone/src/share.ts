@@ -38,7 +38,8 @@ interface Money {
 /**
  * What another app on this phone gets once the owner allows it: totals in whole cents, all of them positive when spent. No payment,
  * shop or person is in it. Those are in detail.ts, on the owner's decision of December 2026: single payments, with their shops and
- * people, go to an app only after a second switch for that app. The words the bank sent are in neither.
+ * people, go to an app only after a second switch for that app. Savings and income, in wealth.ts, need a third.
+ * The words the bank sent are in none of them.
  */
 export function summaryOf(s: State, today: string, reading: boolean): Summary {
   const spent = spentByDay(s), at = (d: string): number => spent.get(d) ?? 0

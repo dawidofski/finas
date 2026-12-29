@@ -28,6 +28,8 @@ export interface Payment {
   /** The owner's own words about it, both optional. */
   plan?: 'planned' | 'impulse'
   worth?: Worth
+  /** Income only: where it came from, when that differs from what is usual for its payer. */
+  label?: string
   /** The same payment as the other app told it. It is counted once; this is kept so the owner can say they were two. */
   twin?: Payment
   /** The owner said this is not the same as another payment, so it is never joined to one again. */
@@ -42,6 +44,10 @@ export const COLORS: Color[] = ['leaf', 'clay', 'cobalt', 'yolk', 'plum', 'slate
 export interface Unread { id: string; at: string; title: string; text: string; from?: 'wallet'; /** Android kept the words from the app. */ hidden?: true }
 /** A sentence the owner explained once: a pattern with the amount and the name left open. way 0 means: not a payment. */
 export interface Taught { re: string; way: -1 | 0 | 1; said: string; /** Who it is with, when the pattern is for one sender only or the sentence names nobody. */ name?: string }
+/** An account as the owner names it. `main` is the one whose payments this app reads. `counts`: it is part of the savings. */
+export interface Account { id: string; name: string; counts: boolean; main?: true }
+/** What was in an account at the end of a day. `bank`: the bank printed it; else the owner typed it. */
+export interface Balance { acc: string; date: string; cents: number; bank?: true }
 export type Every = 'week' | 'month' | 'quarter' | 'year'
 export interface State {
   v: 1
@@ -73,6 +79,10 @@ export interface State {
   wallet: boolean
   /** A week after a payment above this that was not a fixed cost, ask whether it was worth it. Null: never ask. */
   worthOver: number | null
+  accounts: Account[]
+  balances: Balance[]
+  /** Where income comes from, by payer: 'salary', 'other' or 'project:' and a nickname. */
+  labels: Record<string, string>
   hide: boolean
   tell: boolean
   told: string[]
@@ -93,7 +103,7 @@ export const CATS: Category[] = [
 
 export const empty = (): State => ({
   v: 1, set: false, goal: { wd: 2500, we: 4500 }, follow: true, tilt: null, saved: null, target: null, cats: CATS.map((c) => ({ ...c })), pays: [], unread: [], taught: [],
-  places: {}, subs: {}, cover: [], last: 0, score: {}, wallet: false, worthOver: null, hide: false, tell: true, told: [], pass: null, backedUp: null,
+  places: {}, subs: {}, cover: [], last: 0, score: {}, wallet: false, worthOver: null, accounts: [], balances: [], labels: {}, hide: false, tell: true, told: [], pass: null, backedUp: null,
 })
 
 export const recurs = (s: State, key: string): boolean => (s.subs[key] ?? 'no') !== 'no'

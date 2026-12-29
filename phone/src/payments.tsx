@@ -8,6 +8,7 @@ import { amountOf, looksLikeAmount, read, teach, words } from './read'
 import { addCategory, fillIn, isPerson, note, readAgain, setCategory, setIs, split, turn, unreadAgain, worthDue } from './work'
 import { phone, status } from './bridge'
 import { isDelivery } from './detail'
+import { From } from './savings'
 import { Icon } from './tile'
 import { Back, Chip, date, eur, look, month, Num, Row, save, typed, weekday, type Screen } from './ui'
 
@@ -125,6 +126,7 @@ export function Detail({ s, today, go, id }: Screen & { id: string }) {
       {p.is === 'spend' && <><h2>Is it recurring?</h2><div className="chips wrap">{([['no', 'No'], ['week', 'Every week'], ['month', 'Every month'], ['quarter', 'Every 3 months'], ['year', 'Every year']] as const).map(([k, t]) => <Chip key={k} on={often === k} tap={() => save((x) => ({ ...x, subs: { ...x.subs, [p.key]: k } }))}>{t}</Chip>)}</div>
         {often !== 'no' && <p className="sm soft" style={{ marginTop: 10 }}>Every {p.name} payment is kept out of the daily goal, and listed under Patterns, Subscriptions.</p>}</>}
       {p.is === 'income' && <><h2>For which month?</h2><div className="chips wrap">{[monthOf(p.at), addMonths(monthOf(p.at), 1)].map((m) => <Chip key={m} on={incomeMonth(p) === m} tap={() => save((x) => ({ ...x, pays: x.pays.map((q) => (q.id === p.id ? { ...q, month: m } : q)) }))}>{month(m)}</Chip>)}</div></>}
+      {p.is === 'income' && <From key={p.id} s={s} p={p} />}
       {same.length > 0 && <><h2>{same.length} more here</h2>{sorted(same).reverse().slice(0, 5).map((x) => <Row key={x.id} s={s} p={x} go={go} />)}</>}
       {p.raw && <><h2>What {p.from ? 'Google Wallet' : 'ING'} said</h2><p className="soft">{p.raw.join(' ').trim()}</p><button className="link" onClick={() => { save((x) => unreadAgain(x, p.id)); location.replace(`#teach/${encodeURIComponent(p.id)}`) }}>It was read wrong</button></>}
       {p.twin && <><h2>{p.twin.from ? 'Google Wallet' : 'ING'} told of it too</h2><p className="soft">{p.twin.raw?.join(' ').trim()}</p><p className="sm soft" style={{ marginTop: 6 }}>Taken for the same payment, so it is counted once.</p><button className="link" onClick={() => save((x) => split(x, p.id))}>These were two payments</button></>}

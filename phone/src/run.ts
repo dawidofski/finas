@@ -6,16 +6,19 @@ import { detailOf } from './detail'
 import { followBudgets } from './figures'
 import type { State } from './model'
 import { summaryOf } from './share'
+import { wealthShare } from './wealth'
 import { apply, morning, READER, rescue, take, tellPayment, watch, widgetOf, type Notice, type Tell } from './work'
 
 export const today = (): string => status().now.slice(0, 10)
 
-/** The app's own widget, the totals other apps may read, and the single payments if one of them may have those. */
+/** The app's own widget, the totals other apps may read, and the single payments, savings and income if one of them may have those. */
 export function show(): void {
   const s = current(), st = status(), day = st.now.slice(0, 10)
   phone.widget(JSON.stringify(widgetOf(s, day)))
   phone.share(JSON.stringify(summaryOf(s, day, st.access)))
-  if (askers().some((a) => a.on && a.pays)) phone.detail(JSON.stringify(detailOf(s, day, st.access)))
+  const apps = askers()
+  if (apps.some((a) => a.on && a.pays)) phone.detail(JSON.stringify(detailOf(s, day, st.access)))
+  if (apps.some((a) => a.on && a.wealth)) phone.wealth(JSON.stringify(wealthShare(s, day)))
 }
 
 /** Takes in what is new, answers taps on notifications, tells the owner, and redraws the widget. The same with the app open or closed. */

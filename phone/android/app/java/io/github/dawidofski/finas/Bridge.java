@@ -58,6 +58,10 @@ public final class Bridge {
     @JavascriptInterface public void detail(String json) throws JSONException { Share.detail(c, json); }
     @JavascriptInterface public void allowPays(String id, boolean on) throws JSONException { Share.allowPays(c, id, on); }
 
+    /** Savings and income, for apps that were switched on for those as well. */
+    @JavascriptInterface public void wealth(String json) throws JSONException { Share.wealth(c, json); }
+    @JavascriptInterface public void allowWealth(String id, boolean on) throws JSONException { Share.allowWealth(c, id, on); }
+
     /** Whether Google Wallet is read too. The page keeps the choice; this is so that the listener knows it. */
     @JavascriptInterface public void wallet(boolean on) {
         if (prefs(c).getBoolean("wallet", false) == on) return;

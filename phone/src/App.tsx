@@ -6,6 +6,7 @@ import { History } from './history'
 import { Goals, Home, Setup } from './home'
 import { Cash, Detail, Filters, Payments, Teach } from './payments'
 import { IfThen, Numbers, Subs } from './stats'
+import { Payers, Savings } from './savings'
 import { Backup, Cats, Learned, Share, Sources } from './settings'
 
 const TABS = [['home', 'Today', 'M4 4h16v16H4zM4 12a8 8 0 0 0 8-8M12 20a8 8 0 0 1 8-8'], ['payments', 'Payments', 'M5 6h14M5 12h14M5 18h9'], ['stats', 'Patterns', 'M5 20V11M12 20V4M19 20v-6']] as const
@@ -33,7 +34,7 @@ export function App() {
   if (!s.set && where !== 'backup') return <Setup {...p} />
   const screens: Record<string, () => ReactNode> = {
     home: () => <Home {...p} />, goal: () => <Goals {...p} />, payments: () => <Payments {...p} />, filters: () => <Filters {...p} />, payment: () => <Detail {...p} id={id} />, teach: () => <Teach {...p} id={id} key={id} />, cash: () => <Cash {...p} />,
-    stats: () => <Numbers {...p} />, history: () => <History {...p} />, ifthen: () => <IfThen {...p} />, subs: () => <Subs {...p} />, sources: () => <Sources {...p} />, learned: () => <Learned {...p} />, share: () => <Share {...p} />, cats: () => <Cats {...p} />, backup: () => <Backup {...p} />,
+    stats: () => <Numbers {...p} />, history: () => <History {...p} />, ifthen: () => <IfThen {...p} />, subs: () => <Subs {...p} />, sources: () => <Sources {...p} />, learned: () => <Learned {...p} />, share: () => <Share {...p} />, cats: () => <Cats {...p} />, savings: () => <Savings {...p} />, payers: () => <Payers {...p} />, backup: () => <Backup {...p} />,
   }
   const tab = TAB[where] ?? 'home'
   return (
