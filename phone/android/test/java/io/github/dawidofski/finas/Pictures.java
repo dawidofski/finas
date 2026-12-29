@@ -9,6 +9,9 @@ import android.os.Bundle;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 /** Draws every widget in every state into one picture, to look at. The amounts are invented. */
 public final class Pictures extends Instrumentation {
@@ -47,7 +50,33 @@ public final class Pictures extends Instrumentation {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+        reach(c);
         finish(Activity.RESULT_OK, new Bundle());
+    }
+
+    /** What Android does with a connection of this app: to another host, to one without encryption, and to the one it may talk to. No key goes with it. */
+    private static void reach(Context c) {
+        String[][] all = {{"other", "https://example.com/"}, {"plain", "http://example.com/"}, {"there", "https://live.trading212.com/"}};
+        StringBuilder said = new StringBuilder();
+        for (String[] one : all) {
+            said.append(one[0]).append(' ');
+            try {
+                HttpURLConnection u = (HttpURLConnection) new URL(one[1]).openConnection();
+                u.setConnectTimeout(10_000);
+                u.setReadTimeout(10_000);
+                u.setInstanceFollowRedirects(false);
+                said.append(u.getResponseCode());
+                u.disconnect();
+            } catch (IOException e) {
+                said.append(e.getClass().getSimpleName()).append(' ').append(e.getMessage());
+            }
+            said.append('\n');
+        }
+        try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), "net.txt"))) {
+            out.write(said.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Widget.Today day(int at, long goal, long spent) {

@@ -56,6 +56,7 @@ public final class Main extends Activity {
         shown = this;
         Listener.nudge(this);
         Wake.plan(this);
+        Stocks.plan(this);
         say("status", "");
     }
 
@@ -92,7 +93,7 @@ public final class Main extends Activity {
         } else if (what.equals("info")) {
             go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
         } else if (what.equals("update")) {
-            // The browser fetches it: this app has no way onto the internet. Android then installs it over this one and keeps the data.
+            // The browser fetches it: this app connects to nothing but Trading 212. Android then installs it over this one and keeps the data.
             if (!go(new Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.update_url))))) say("nobrowser", "");
         } else if (what.equals("assistant")) {
             if (Build.VERSION.SDK_INT < 30 || !go(new Intent(Settings.ACTION_NOTIFICATION_ASSISTANT_SETTINGS))) go(new Intent("android.settings.NOTIFICATION_SETTINGS"));

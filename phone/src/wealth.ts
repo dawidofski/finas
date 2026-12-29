@@ -1,34 +1,50 @@
 import { fold } from '../../src/lib/text'
 import { addDays, addMonths, daysBetween, incomeMonth, known, monthOf } from './figures'
 import { day, type Balance, type Payment, type State } from './model'
+import { firstStocks, isStocks, paidIn, worth } from './stocks'
 
 /** Savings at the end of each month, and income by month and source: what a third switch lets another app read, and what the screens show. */
 
 export type How = 'balance' | 'entered' | 'estimated'
-export interface Wealth { month: string; savingsCents: number | null; currency: 'EUR'; how: How | null }
+export interface Wealth {
+  month: string
+  /** The cash accounts only. */
+  savingsCents: number | null
+  currency: 'EUR'
+  how: How | null
+  /** Paid into Trading 212 less taken out, and what the account there was worth, both in `investedCurrency`. */
+  investedPaidInCents: number | null
+  investedValueCents: number | null
+  investedValueAt: string | null
+  investedCurrency: string | null
+  /** Savings and what was paid in: it moves with saving and spending, not with the market. Null when either is, or the currency is not the euro. */
+  putAsideCents: number | null
+}
+export interface WealthHead { first: string | null; lastBalance: string | null; /** Since when the newest known figure is an estimate. */ estimatedSince: string | null; investedSource: 'trading212' | null; investedFetchedAt: string | null }
 export interface Income { month: string; source: string; cents: number; currency: 'EUR'; count: number }
 export type WealthShare =
   | { date: string; hidden: true }
   | {
     date: string; hidden: false
-    wealth: { head: { first: string | null; lastBalance: string | null }; items: Wealth[] }
+    wealth: { head: WealthHead; items: Wealth[] }
     income: { head: { first: string | null; knownFrom: string | null; waiting: number; incomplete: string[] }; items: Income[] }
   }
 
 /** A balance this many days from a month's end stands for that end. */
 const NEAR = 3
-/** After this many days the app asks for a new one. */
-const OLD = 35
 export const monthEnd = (month: string): string => addDays(`${addMonths(month, 1)}-01`, -1)
 /** The month whose end a balance belongs to. */
 export const periodOf = (date: string): string => monthOf(addDays(date, -NEAR))
 
-/** The owner fills in what is in an account. One for each month's end: typing again replaces it. What the bank printed stays. */
-export const typeBalance = (s: State, acc: string, date: string, cents: number): State =>
-  ({ ...s, balances: [...s.balances.filter((b) => b.bank || b.acc !== acc || periodOf(b.date) !== periodOf(date)), { acc, date, cents }] })
+/** The owner fills in what is in an account, on a day that is over or at a time of this one. Typing for the same day replaces it. What the bank printed stays. */
+export const typeBalance = (s: State, acc: string, date: string, cents: number, at?: string): State =>
+  ({ ...s, balances: [...s.balances.filter((b) => b.bank || b.acc !== acc || b.date !== date), { acc, date, cents, ...(at ? { at } : {}) }] })
 export const latest = (s: State, acc: string): Balance | undefined => s.balances.filter((b) => b.acc === acc).sort((a, b) => (a.date < b.date ? 1 : -1))[0]
-/** An account that counts has no balance yet, or an old one. */
-export const balanceDue = (s: State, today: string): boolean => s.accounts.some((a) => a.counts && daysBetween(latest(s, a.id)?.date ?? '1970-01-01', today) > OLD)
+/** The first month of those now unknown, because days were missed or a message was not understood after the last balance. Null: nothing to ask. */
+export function unseenSince(s: State, today: string): string | null {
+  const l = wealthOf(s, today), i = l.map((r) => r.savingsCents !== null).lastIndexOf(true)
+  return i < 0 || i === l.length - 1 || s.accounts.some((a) => a.counts && (latest(s, a.id)?.date ?? '') > monthEnd(l[l.length - 1]?.month ?? today)) ? null : l[i + 1]?.month ?? null
+}
 
 /** Every one of these days was read by this app itself, and no message of them waits. The web app's days do not say which account a payment was on. */
 function read(s: State, from: string, to: string): boolean {
@@ -38,49 +54,66 @@ function read(s: State, from: string, to: string): boolean {
   return true
 }
 
+type Known = { cents: number; how: How; since: string }
+/** The moment a balance is for, to be held against when a payment was made. */
+const moment = (b: Balance): string => `${b.date}T${b.at ?? '24'}`
 /**
  * What all accounts that count had together at the end of a month. Null when it is not known.
  *
- * With a balance near the end for each of them it is their sum. Otherwise the latest balance before it is carried forward with the
- * money that came in and went out, which needs the account this app reads to be one of them, and every day since to have been read.
+ * From the latest balance of each, the money that came in and went out since is added. That needs the account this app reads to be one
+ * of them, and every day since to have been read. With a balance near the end for each of them their sum will do without.
+ * A balance typed after a month's end corrects from its day on, so it stands for that month only when nothing else does.
  */
-export function savingsAt(s: State, month: string): { cents: number; how: How } | null {
-  const end = monthEnd(month), own = s.accounts.filter((a) => a.counts)
+export const savingsAt = (s: State, month: string): Known | null => sumAt(s, month, false) ?? sumAt(s, month, true)
+function sumAt(s: State, month: string, late: boolean): Known | null {
+  const end = monthEnd(month), over = `${end}T24`, own = s.accounts.filter((a) => a.counts)
   const far = (b: Balance): number => Math.abs(daysBetween(b.date, end))
   const base = own.map((a) => {
-    const all = s.balances.filter((b) => b.acc === a.id), near = all.filter((b) => far(b) <= NEAR).sort((x, y) => far(x) - far(y) || Number(!!y.bank) - Number(!!x.bank))[0]
-    const b = near ?? all.filter((x) => x.date <= end).sort((x, y) => (x.date < y.date ? 1 : -1))[0]
-    return b ? { a, cents: b.cents, bank: !!b.bank, near: near !== undefined, from: near ? end : b.date } : null
+    const all = s.balances.filter((b) => b.acc === a.id && (late || b.bank || b.date <= end)), near = all.filter((b) => far(b) <= NEAR).sort((x, y) => far(x) - far(y) || Number(!!y.bank) - Number(!!x.bank))[0]
+    const b = near ?? all.filter((x) => x.date <= end).sort((x, y) => (moment(x) < moment(y) ? 1 : -1))[0]
+    return b ? { a, cents: b.cents, bank: !!b.bank, near: near !== undefined, date: b.date, timed: b.at !== undefined, from: near && (b.bank || b.date > end) ? over : moment(b) } : null
   })
   const got = base.filter((b) => b !== null)
   if (got.length === 0 || got.length < base.length) return null
-  let cents = got.reduce((n, b) => n + b.cents, 0)
-  if (got.every((b) => b.near)) return { cents, how: got.every((b) => b.bank) ? 'balance' : 'entered' }
-  const main = got.find((b) => b.a.main), rest = got.filter((b) => b !== main), first = got.map((b) => b.from).sort()[0] ?? end
-  if (!main || !read(s, addDays(first, 1), end)) return null
-  for (const p of s.pays) {
-    const d = day(p)
-    if (p.src !== 'notice' || d <= first || d > end) continue
-    if (d > main.from) cents += p.cents
-    if (p.is !== 'own' || rest.length === 0) continue
-    // The other side of it. Which account that was is not known, so it has to make no difference.
-    const after = rest.filter((b) => d > b.from).length
-    if (after === 0) continue
-    if (after < rest.length || s.accounts.some((a) => !a.counts)) return null
-    cents -= p.cents
+  const since = got.map((b) => b.date).sort()[0] ?? end, near = got.every((b) => b.near), plain = got.reduce((n, b) => n + b.cents, 0)
+  const how: How = !near ? 'estimated' : got.every((b) => b.bank) ? 'balance' : 'entered', moved = carried()
+  return moved !== null ? { cents: plain + moved, how, since } : near ? { cents: plain, how, since } : null
+
+  function carried(): number | null {
+    const main = got.find((b) => b.a.main), rest = got.filter((b) => b !== main), first = [...got].sort((x, y) => (x.from < y.from ? -1 : 1))[0]
+    if (!main || !first || (first.from < over && !read(s, first.timed ? first.date : addDays(first.date, 1), end))) return null
+    let cents = 0
+    for (const p of s.pays) {
+      if (p.src !== 'notice' || p.at <= first.from || p.at > over) continue
+      if (p.at > main.from) cents += p.cents
+      if (p.is !== 'own' || isStocks(p) || rest.length === 0) continue
+      // The other side of it. Which account that was is not known, so it has to make no difference.
+      const after = rest.filter((b) => p.at > b.from).length
+      if (after === 0) continue
+      if (after < rest.length || s.accounts.some((a) => !a.counts)) return null
+      cents -= p.cents
+    }
+    return cents
   }
-  return { cents, how: 'estimated' }
 }
 
-/** Every month that has ended, from the first one known. A month in between that is not known is there with null. */
+/** Every month that has ended, from the first one known, or the first with something at Trading 212. A figure that is not known is null. */
 export function wealthOf(s: State, today: string): Wealth[] {
-  const counts = new Set(s.accounts.filter((a) => a.counts).map((a) => a.id)), from = s.balances.filter((b) => counts.has(b.acc)).map((b) => periodOf(b.date)).sort()[0]
+  const counts = new Set(s.accounts.filter((a) => a.counts).map((a) => a.id)), from = [firstStocks(s), ...s.balances.filter((b) => counts.has(b.acc)).map((b) => periodOf(b.date))].filter((m) => m !== null).sort()[0]
   const out: Wealth[] = []
   if (from !== undefined) for (let m = from; m < monthOf(today); m = addMonths(m, 1)) {
-    const v = savingsAt(s, m)
-    if (v || out.length > 0) out.push({ month: m, savingsCents: v?.cents ?? null, currency: 'EUR', how: v?.how ?? null })
+    const v = savingsAt(s, m), put = paidIn(s, m), w = worth(s, m), savings = v?.cents ?? null, k = s.stocks && (put !== null || w) ? s.stocks.currency : null
+    if (v || k !== null || out.length > 0) out.push({
+      month: m, savingsCents: savings, currency: 'EUR', how: v?.how ?? null, investedPaidInCents: put, investedValueCents: w?.cents ?? null, investedValueAt: w?.at ?? null, investedCurrency: k,
+      putAsideCents: savings === null || put === null || k !== 'EUR' ? null : savings + put,
+    })
   }
   return out
+}
+/** Since when the newest known month is worked out and not typed. Null when it is typed, or there is none. */
+export function estimatedSince(s: State, l: readonly Wealth[]): string | null {
+  const last = [...l].reverse().find((r) => r.savingsCents !== null), v = last?.how === 'estimated' ? savingsAt(s, last.month) : null
+  return v?.since ?? null
 }
 
 /** Where a payment of income came from: what the owner said about it alone, else about its payer. Null: not said yet. */
@@ -132,7 +165,8 @@ export function wealthShare(s: State, today: string): WealthShare {
   }
   const lastBalance = s.accounts.filter((a) => a.counts).map((a) => latest(s, a.id)?.date ?? null).sort((a, b) => ((a ?? '') < (b ?? '') ? -1 : 1))[0] ?? null
   return {
-    date: today, hidden: false, wealth: { head: { first: w[0]?.month ?? null, lastBalance }, items: w },
+    date: today, hidden: false,
+    wealth: { head: { first: w.find((r) => r.savingsCents !== null)?.month ?? null, lastBalance, estimatedSince: estimatedSince(s, w), investedSource: s.stocks ? 'trading212' : null, investedFetchedAt: s.stocks?.fetched ?? null }, items: w },
     income: { head: { first, knownFrom, waiting: s.pays.filter((p) => p.is === 'ask').length, incomplete }, items: i },
   }
 }

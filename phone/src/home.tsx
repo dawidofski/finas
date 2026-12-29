@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { addDays, budgetGoal, daysBetween, daysOf, forecast, goalOf, isDaily, known, monthFacts, monthOf, savedNow, spentByDay, streak, tiltOf, weekend, weekOf } from './figures'
-import { status, phone } from './bridge'
+import { link, status, phone } from './bridge'
 import { compare, endOf, startOf, total } from './periods'
 import { day, sorted, type Per, type State } from './model'
 import { apply, note, worthDue } from './work'
 import { AskPayer } from './savings'
 import { Art, Tile } from './tile'
-import { balanceDue } from './wealth'
+import { unseenSince } from './wealth'
 import { Back, date, eur, month, Num, Row, save, Switch, typed, weekday, type Screen } from './ui'
 
 const Gear = ({ go }: { go: Screen['go'] }) => <button aria-label="Settings" onClick={() => go('sources')}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.5" /><circle cx="9" cy="17" r="2.5" /></svg></button>
@@ -53,6 +53,7 @@ function Savings({ s, today, go }: Screen) {
 }
 
 export function Home({ s, today, go }: Screen) {
+  const unseen = unseenSince(s, today)
   const st = status(), spent = spentByDay(s), v = spent.get(today) ?? 0, g = goalOf(s, today), left = g - v, n = streak(s, today, spent)
   const week = weekOf(today), sofar = week.reduce((a, d) => a + (d <= today ? spent.get(d) ?? 0 : 0), 0), goal = week.reduce((a, d) => a + goalOf(s, d), 0)
   const f = forecast(s, today, Number(st.now.slice(11, 13)))
@@ -88,7 +89,8 @@ export function Home({ s, today, go }: Screen) {
         {budgets.some((b) => b.c.budget !== null && !b.c.fixed) ? <p className="soft sm">The line marks today. Left of it, you are on pace.</p> : <button className="link" onClick={() => go('cats')}>Set budgets</button>}</div>
       {due && <><h2>Was it worth it?</h2><p><b>{due.name}</b>, <Money s={s} cents={-due.cents} /> on {date(day(due))}.</p><div className="chips wrap" style={{ marginTop: 10 }}>{([['yes', 'Yes'], ['no', 'No'], ['skip', 'Skip']] as const).map(([k, t]) => <button key={k} className="chip" onClick={() => save((x) => note(x, due.id, { worth: k }))}>{t}</button>)}</div></>}
       <AskPayer s={s} go={go} />
-      {balanceDue(s, today) && <><h2>What is in your accounts?</h2><p className="sm">The last balance is missing or more than 35 days old.</p><button className="link" onClick={() => go('savings')}>Type the balances</button></>}
+      {unseen !== null && <><h2>Your savings are not known since {month(`${unseen}-01`)}</h2><p className="sm">Some days were missed, or a message was not read. Type what is in your accounts and it goes on from there.</p><button className="link" onClick={() => go('savings')}>Type the balances</button></>}
+      {link().state === 'again' && <><h2>Trading 212 needs you</h2><p className="sm">It no longer accepts the key. The figures stay as they were.</p><button className="link" onClick={() => go('stocks')}>Connect again</button></>}
       <div className="row"><h2>Just in</h2>{asking > 0 && <span className="sm soft">{asking} to answer</span>}</div>
       {newest.length === 0 && <p className="soft">Nothing yet. The next notification of a payment shows up here.</p>}
       {newest.map((p) => <div key={p.id}><Row s={s} p={p} go={go} />
@@ -152,7 +154,7 @@ export function Setup({ s, today, go }: Screen) {
   const start = (): void => { save((x) => ({ ...x, set: true, goal, cover: x.cover.some((c) => c.to === null) ? x.cover : [...x.cover, { from: today, to: null }] })); phone.ask('notify'); go('home') }
   return (
     <><div className="top"><h1>Finance</h1></div>
-      <p>It reads what ING tells you and keeps count. Everything stays on this phone: the app has no internet access.</p>
+      <p>It reads what ING tells you and keeps count. Everything stays on this phone.</p>
       <h2>1. Let it read ING's notifications</h2>
       {st.access ? <p><b>Done.</b> {st.bank ? 'The ING app is on this phone.' : 'The ING app was not found on this phone.'}</p> : <>
         <p className="soft sm">Android shows a list. Turn on Finance. Notifications of every app but ING are dropped unread. Google Wallet can be added later in Settings.</p><button className="main" style={{ marginTop: 12 }} onClick={() => phone.ask('access')}>Open the setting</button>

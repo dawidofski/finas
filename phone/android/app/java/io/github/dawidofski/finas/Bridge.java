@@ -62,6 +62,19 @@ public final class Bridge {
     @JavascriptInterface public void wealth(String json) throws JSONException { Share.wealth(c, json); }
     @JavascriptInterface public void allowWealth(String id, boolean on) throws JSONException { Share.allowWealth(c, id, on); }
 
+    /** Trading 212: whether there is a key, what it brought in, and a way to give or forget it. The key itself never comes back. */
+    @JavascriptInterface public String stocks() throws JSONException { return Stocks.status(c); }
+    @JavascriptInterface public String stocksGot() { return Stocks.got(c); }
+    @JavascriptInterface public void stocksTaken(double n) throws JSONException { Stocks.taken(c, (long) n); }
+    @JavascriptInterface public void stocksForget() { Stocks.forget(c); }
+    @JavascriptInterface public void stocksConnect(String key, String secret) {
+        if (main == null) return;
+        new Thread(() -> {
+            String how = Stocks.connect(c, key, secret);
+            main.runOnUiThread(() -> main.say("stocks", how));
+        }).start();
+    }
+
     /** Whether Google Wallet is read too. The page keeps the choice; this is so that the listener knows it. */
     @JavascriptInterface public void wallet(boolean on) {
         if (prefs(c).getBoolean("wallet", false) == on) return;

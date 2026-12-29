@@ -3,6 +3,7 @@ package io.github.dawidofski.finas;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.view.View;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -31,7 +32,9 @@ final class Web extends WebViewClient {
         s.setJavaScriptEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setBlockNetworkLoads(true); // the app may go online for one thing, and the page is not it
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        v.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS); // no other app is offered a key typed here
         v.setWebViewClient(new Web(context.getApplicationContext(), gone));
         v.addJavascriptInterface(bridge, "Phone");
         return v;

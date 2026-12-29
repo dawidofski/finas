@@ -10,9 +10,9 @@ import android.os.Handler;
 import android.os.Looper;
 import java.util.Calendar;
 
-/** A tap on a notification's button, a new day, nine in the morning, and the phone starting up. */
+/** A tap on a notification's button, a new day, nine in the morning, late in the evening, and the phone starting up. */
 public final class Wake extends BroadcastReceiver {
-    static final String TAP = "tap", DAY = "day", MORNING = "morning";
+    static final String TAP = "tap", DAY = "day", MORNING = "morning", EVENING = "evening";
 
     @Override public void onReceive(Context c, Intent i) {
         String what = i.getAction();
@@ -21,6 +21,8 @@ public final class Wake extends BroadcastReceiver {
             c.getSystemService(NotificationManager.class).cancel(i.getStringExtra("id"), 1);
         }
         plan(c);
+        Stocks.plan(c);
+        if (EVENING.equals(what)) return; // for the last day of a month, whose end the total has to be close to
         Widget.all(c);
         if (DAY.equals(what) && !Share.any(c)) return; // our own widget looks the day up itself; another app's needs new totals
         Listener.nudge(c);
@@ -36,10 +38,11 @@ public final class Wake extends BroadcastReceiver {
         new Handler(Looper.getMainLooper()).postDelayed(end, 9_000); // Android allows a receiver ten seconds
     }
 
-    /** Neither wakes the phone: a widget nobody looks at may wait. */
+    /** None of them wakes the phone: a widget nobody looks at may wait. */
     static void plan(Context c) {
         at(c, DAY, 0, 0, 5);
         at(c, MORNING, 9, 0, 0);
+        at(c, EVENING, 22, 5, 0);
     }
 
     private static void at(Context c, String what, int h, int m, int s) {

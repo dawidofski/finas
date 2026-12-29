@@ -30,6 +30,8 @@ export interface Payment {
   worth?: Worth
   /** Income only: where it came from, when that differs from what is usual for its payer. */
   label?: string
+  /** `own` only: it went to Trading 212 or came from there, not to another cash account. */
+  stocks?: true
   /** The same payment as the other app told it. It is counted once; this is kept so the owner can say they were two. */
   twin?: Payment
   /** The owner said this is not the same as another payment, so it is never joined to one again. */
@@ -46,8 +48,12 @@ export interface Unread { id: string; at: string; title: string; text: string; f
 export interface Taught { re: string; way: -1 | 0 | 1; said: string; /** Who it is with, when the pattern is for one sender only or the sentence names nobody. */ name?: string }
 /** An account as the owner names it. `main` is the one whose payments this app reads. `counts`: it is part of the savings. */
 export interface Account { id: string; name: string; counts: boolean; main?: true }
-/** What was in an account at the end of a day. `bank`: the bank printed it; else the owner typed it. */
-export interface Balance { acc: string; date: string; cents: number; bank?: true }
+/** What was in an account at the end of a day, or, with `at`, at that time of it. `bank`: the bank printed it; else the owner typed it. */
+export interface Balance { acc: string; date: string; cents: number; bank?: true; at?: string }
+/** Money into or out of Trading 212. `as` null: the owner has to say what it was. */
+export interface Move { id: string; on: string; cents: number; currency: string; as: 1 | null }
+/** What Trading 212 told: every movement of money, the total of each day it was asked, and when it last answered. Never the key, and no single stock. */
+export interface Stocks { currency: string; moves: Move[]; values: { at: string; cents: number }[]; fetched: string }
 export type Every = 'week' | 'month' | 'quarter' | 'year'
 export interface State {
   v: 1
@@ -64,7 +70,7 @@ export interface State {
   unread: Unread[]
   taught: Taught[]
   /** What the owner said about a place, by key. */
-  places: Record<string, { cat?: string; is?: Is }>
+  places: Record<string, { cat?: string; is?: Is; /** Money to or from Trading 212, or said not to be. */ stocks?: boolean }>
   /** Places paid again and again. How often is the owner's word; 'yes' leaves that to be worked out from the dates. */
   subs: Record<string, 'yes' | 'no' | Every>
   /** The stretches of days the app knows about. `to` null is still running. Days outside them are unknown, not free. `old` is the web app's. */
@@ -83,6 +89,7 @@ export interface State {
   balances: Balance[]
   /** Where income comes from, by payer: 'salary', 'other' or 'project:' and a nickname. */
   labels: Record<string, string>
+  stocks: Stocks | null
   hide: boolean
   tell: boolean
   told: string[]
@@ -103,7 +110,7 @@ export const CATS: Category[] = [
 
 export const empty = (): State => ({
   v: 1, set: false, goal: { wd: 2500, we: 4500 }, follow: true, tilt: null, saved: null, target: null, cats: CATS.map((c) => ({ ...c })), pays: [], unread: [], taught: [],
-  places: {}, subs: {}, cover: [], last: 0, score: {}, wallet: false, worthOver: null, accounts: [], balances: [], labels: {}, hide: false, tell: true, told: [], pass: null, backedUp: null,
+  places: {}, subs: {}, cover: [], last: 0, score: {}, wallet: false, worthOver: null, accounts: [], balances: [], labels: {}, stocks: null, hide: false, tell: true, told: [], pass: null, backedUp: null,
 })
 
 export const recurs = (s: State, key: string): boolean => (s.subs[key] ?? 'no') !== 'no'

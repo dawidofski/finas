@@ -4,6 +4,7 @@ import { goalOf, isDaily, monday, monthFacts, incomeMonth, spentByDay, unusual, 
 import { guess, keyOf } from './guess'
 import { COLORS, day, type Is, type Payment, type State, type Unread } from './model'
 import { amountOf, looksLikeAmount, read, teach, words } from './read'
+import { goesThere } from './stocks'
 import { subscriptions } from './subs'
 
 /** One notification as the phone kept it. `n` only ever goes up. */
@@ -29,9 +30,9 @@ export function isOf(s: State, key: string, cents: number, words: string): Is {
 
 export function paymentFrom(s: State, n: { id: string; at: string; title: string; text: string; from?: 'wallet' }, r: { cents: number; name: string; description: string }): Payment {
   const key = keyOf(r.description)
-  const is = isOf(s, key, r.cents, `${n.title} ${n.text}`)
+  const stocks = goesThere(s, key, `${r.name} ${n.title} ${n.text}`), is = stocks ? 'own' : isOf(s, key, r.cents, `${n.title} ${n.text}`)
   const g = is === 'spend' ? guess(s, key, `${n.title} ${r.description}`) : null
-  return { id: n.id, at: n.at.replace(' ', 'T'), cents: r.cents, name: r.name, key, cat: g?.cat ?? null, ...(g?.sure === undefined ? {} : { sure: g.sure }), is, src: 'notice', raw: [n.title, n.text], ...(n.from ? { from: n.from } : {}) }
+  return { id: n.id, at: n.at.replace(' ', 'T'), cents: r.cents, name: r.name, key, cat: g?.cat ?? null, ...(g?.sure === undefined ? {} : { sure: g.sure }), is, src: 'notice', raw: [n.title, n.text], ...(stocks ? { stocks } : {}), ...(n.from ? { from: n.from } : {}) }
 }
 
 const minutes = (at: string): number => Date.parse(`${at}:00Z`) / 60_000
@@ -173,8 +174,8 @@ export function setIs(s: State, id: string, is: Is): State {
   const p = s.pays.find((x) => x.id === id)
   if (!p) return s
   return {
-    ...s, places: { ...s.places, [p.key]: { ...s.places[p.key], is } },
-    pays: s.pays.map((x) => (x.id === id || (x.key === p.key && x.is === 'ask' && x.cents > 0) ? { ...x, is } : x)),
+    ...s, places: { ...s.places, [p.key]: { ...s.places[p.key], is, stocks: false } },
+    pays: s.pays.map((x) => { if (x.id !== id && (x.key !== p.key || x.is !== 'ask' || x.cents <= 0)) return x; const { stocks: _, ...rest } = x; return { ...rest, is } }),
   }
 }
 
@@ -190,10 +191,10 @@ export function turn(s: State, id: string, is: Is): State {
   const t = p.raw && at >= 0 ? teach(...p.raw, at, null, way, p.name) : null
   const same = (x: Payment): boolean => t !== null && x.raw !== undefined && x.from === p.from && Math.sign(x.cents) === Math.sign(p.cents) && (x.cat === null || x.sure !== undefined) && new RegExp(t.re, 'u').test(words(...x.raw).join(' '))
   return {
-    ...s, taught: t ? [t, ...s.taught.filter((x) => x.re !== t.re)] : s.taught, places: { ...s.places, [key]: { ...s.places[key], is } },
+    ...s, taught: t ? [t, ...s.taught.filter((x) => x.re !== t.re)] : s.taught, places: { ...s.places, [key]: { ...s.places[key], is, stocks: false } },
     pays: s.pays.map((x) => {
       if (x.id !== id && !same(x)) return x
-      const { sure: _, month: __, ...rest } = x
+      const { sure: _, month: __, stocks: ___, ...rest } = x
       return { ...rest, key, cents: -x.cents, is, cat: is === 'spend' ? s.places[key]?.cat ?? null : null }
     }),
   }

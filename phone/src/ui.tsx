@@ -15,6 +15,8 @@ export function save(f: (s: State) => State): void {
 
 /** 12,30 € in full, 12 € when whole euros are enough. */
 export const eur = (cents: number, whole = false): string => (whole ? formatEur(Math.round(cents / 100) * 100).replace(/,00/, '') : formatEur(Math.round(cents)))
+/** Another currency than the euro is shown as it is, with its code. */
+export const inCurrency = (cents: number, code: string | null): string => (code === null || code === 'EUR' ? eur(cents) : `${eur(cents).replace(/\s*€/, '')} ${code}`)
 const D = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const weekday = (iso: string): string => D[new Date(`${iso}T00:00:00Z`).getUTCDay()] ?? ''
@@ -41,7 +43,7 @@ export function look(s: State, p: Payment): { icon: string; color: string; label
   if (p.is === 'ask') return { icon: 'ask', color: 'yolk', label: 'What was this?' }
   if (p.is === 'income') return { icon: 'in', color: 'leaf', label: 'Income' }
   if (p.is === 'back') return { icon: 'in', color: 'leaf', label: 'Paid back' }
-  if (p.is === 'own') return { icon: 'move', color: 'slate', label: 'Between your accounts' }
+  if (p.is === 'own') return { icon: 'move', color: 'slate', label: p.stocks ? `${p.cents < 0 ? 'To' : 'From'} Trading 212` : 'Between your accounts' }
   const c = s.cats.find((x) => x.id === p.cat)
   return c ? { icon: c.id, color: c.color, label: c.name } : { icon: 'ask', color: 'yolk', label: 'What kind of place?' }
 }

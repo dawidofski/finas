@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No INTERNET permission, on purpose: Android itself then keeps everything in this app off the network. -->
+<!-- INTERNET is for one thing: reading the owner's own Trading 212 total, in Stocks.java, once they connect it. Android cannot limit it to one
+     host, so xml/network.xml does, and guard.test.ts fails the build when anything else gets near the network. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.dawidofski.finas">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <queries><package android:name="www.ingdirect.nativeframe" /><package android:name="com.google.android.apps.walletnfcrel" /></queries>
-    <application android:name=".App" android:allowBackup="false" android:dataExtractionRules="@xml/no_backup" android:fullBackupContent="false"
+    <application android:name=".App" android:allowBackup="false" android:dataExtractionRules="@xml/no_backup" android:fullBackupContent="false" android:networkSecurityConfig="@xml/network"
         android:icon="@mipmap/icon" android:label="@string/app_name" android:theme="@style/App">
         <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -15,6 +18,7 @@
         <service android:name=".Listener" android:exported="true" android:label="@string/app_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
+        <service android:name=".Stocks" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Open to every app on purpose: Share itself answers only those the owner switched on. Read only. -->
         <provider android:name=".Share" android:authorities="io.github.dawidofski.finas.share" android:exported="true" />
         <receiver android:name=".Wake" android:exported="false">

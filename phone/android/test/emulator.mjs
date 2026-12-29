@@ -1,6 +1,7 @@
 // Runs the real app in an emulator, with Android's shell standing in for the bank. usage: node emulator.mjs <app.apk> <test.apk> <out dir>
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 const [app, test, out] = process.argv.slice(2), me = 'io.github.dawidofski.finas', bank = `${me}/${me}.Listener`
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 5e7 })
 const sh = (c) => adb('shell', c), wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -46,7 +47,8 @@ const launch = () => sh(`am start -W -n ${me}/.Main > /dev/null`), home = () => 
 
 try {
   adb('install', '-r', app); adb('install', '-r', test)
-  ok('no internet permission', !sh(`dumpsys package ${me}`).includes('android.permission.INTERNET'))
+  const wants = /requested permissions:([\s\S]*?)install permissions:/.exec(sh(`dumpsys package ${me}`))?.[1] ?? ''
+  ok('it asks for four permissions and no more', [...new Set([...wants.matchAll(/android\.permission\.(\w+)/g)].map((m) => m[1]))].sort().join() === 'ACCESS_NETWORK_STATE,INTERNET,POST_NOTIFICATIONS,RECEIVE_BOOT_COMPLETED')
   // What the first version left on the phone: its notifications, in a table without the column that says who sent them.
   sh(`run-as ${me} mkdir -p databases`)
   sh(`run-as ${me} sqlite3 databases/notices "CREATE TABLE notice (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, ms INTEGER NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL); CREATE TABLE tap (n INTEGER PRIMARY KEY AUTOINCREMENT, what TEXT NOT NULL); INSERT INTO notice VALUES (1,'v1',${Date.now() - 864e5},'Aviso','Hola'); PRAGMA user_version=1;"`)
@@ -185,6 +187,33 @@ try {
   await type('Balance of Hucha, in €', '1.234,56'); await type('Day of the balance of Hucha', end); await wait(200); await press('Save balance')
   await until('a typed balance is given for its month', () => { const r = rows('wealth'), x = r.items[0]?.json; return r.head.first === end.slice(0, 7) && x.month === end.slice(0, 7) && x.savingsCents === 123456 && x.how === 'entered' && !r.raw.includes('Hucha') }); await shot('4-savings')
   await until('and it is told of it', () => adb('logcat', '-d', '-s', 'reader').includes('told of a payment'), 60)
+  // This computer stands in for Trading 212. The key, the account and every amount are invented.
+  const KEY = 'inventedkey', SECRET = 'inventedsecret', mon212 = end.slice(0, 7), asked = []; let says = 401
+  const three = new Date(Date.UTC(then1.getUTCFullYear(), then1.getUTCMonth() - 3, 5)).toISOString()
+  const deposit = (n, dateTime, amount) => ({ type: 'DEPOSIT', reference: `r${n}`, dateTime, amount, currency: 'EUR' })
+  const there = createServer((q, r) => {
+    const u = new URL(q.url, 'http://x'); asked.push({ method: q.method, path: u.pathname, auth: q.headers.authorization, at: Date.now() })
+    const body = u.pathname.endsWith('/summary') ? { id: 1, currency: 'EUR', totalValue: 1500.5, cash: { availableToTrade: 0.5, inPies: 0, reservedForOrders: 0 }, investments: { currentValue: 1500, totalCost: 1, realizedProfitLoss: 0, unrealizedProfitLoss: 0 } }
+      : u.searchParams.has('cursor') ? { items: [deposit(1, three, 50)], nextPagePath: null } : { items: [deposit(2, `${mon212}-05T10:00:00.000Z`, 100.25)], nextPagePath: 'limit=50&cursor=77' }
+    r.writeHead(says, { 'content-type': 'application/json' }); r.end(says === 200 ? JSON.stringify(body) : '{}')
+  }).listen(8212, '127.0.0.1'); there.unref(); adb('reverse', 'tcp:8212', 'tcp:8212')
+  const give = async () => { await type('API key', KEY); await type('API secret', SECRET); await wait(200); await press('Connect') }, kept212 = () => sh(`run-as ${me} cat shared_prefs/stocks.xml 2>/dev/null || true`)
+  await page('location.hash="stocks"'); await wait(500); await shot('4-stocks'); await give(); await until('a key Trading 212 refuses is not kept', async () => (await words()).includes('does not know this key') && !kept212().includes('"box"'))
+  says = 200; await give(); await until('a good one is', async () => (await words()).includes('Connected.'))
+  const first212 = rows('wealth'); ok('before the first figures every new field is null', first212.head.investedSource === null && first212.items.every((x) => x.json.investedPaidInCents === null && x.json.putAsideCents === null))
+  const put = await until('what was paid in is added up over all pages', () => { const r = rows('wealth'), x = r.items.find((i) => i.json.month === mon212)?.json; return r.head.investedSource === 'trading212' && r.head.investedFetchedAt && x.investedPaidInCents === 15025 && x.investedCurrency === 'EUR' && { r, x } }, 60)
+  ok('and beside the savings', put.x.savingsCents === 123456 && put.x.putAsideCents === 138481 && (put.x.investedValueCents === null || put.x.investedValueCents === 150050)); ok('a month without savings has no sum', put.r.items.some((x) => x.json.savingsCents === null && x.json.investedPaidInCents === 5000 && x.json.putAsideCents === null))
+  await page('location.hash="home"'); await page('location.hash="stocks"'); await until('the screen has the total', async () => (await words()).includes('1.500,50')); await shot('4-stocks-on')
+  ok('it only read, and only two things', asked.every((a) => a.method === 'GET' && ['/api/v0/equity/account/summary', '/api/v0/equity/history/transactions'].includes(a.path) && a.auth === `Basic ${Buffer.from(`${KEY}:${SECRET}`).toString('base64')}`))
+  const bare = (t) => ![KEY, SECRET, Buffer.from(`${KEY}:${SECRET}`).toString('base64')].some((x) => t.includes(x))
+  ok('the key is not readable in what it keeps, in its data or in the log', kept212().includes('"box"') && bare(kept212()) && bare(JSON.stringify(state())) && bare(adb('logcat', '-d')) && bare(await page('Phone.stocks()+Phone.stocksGot()+document.documentElement.outerHTML')))
+  const again212 = asked.length; home(); await wait(500); launch(); await wait(4000); ok('it does not ask twice a day', asked.length === again212)
+  const back212 = () => { home(); sh(`run-as ${me} sh -c 'kill -9 $(pidof ${me}); sleep 0.3; sed -i "s/name=.okAt. value=.[0-9]*./name=\\"okAt\\" value=\\"1\\"/;s/name=.tryAt. value=.[0-9]*./name=\\"tryAt\\" value=\\"0\\"/" shared_prefs/stocks.xml'`); launch() }
+  says = 500; back212(); await until('it asks again the next day', () => asked.length > again212, 60); await wait(2000); ok('an error changes nothing', kept212().includes('>on<') && rows('wealth').items.find((i) => i.json.month === mon212).json.investedPaidInCents === 15025)
+  says = 403; back212(); await until('a key that is refused later is thrown away', () => kept212().includes('>again<') && !kept212().includes('"box"'), 60); await page('location.hash="home"'); await until('and it says to connect again', async () => (await words()).includes('Connect again')); await shot('4-again')
+  const last212 = rows('wealth'); ok('the figures stay, with their time', last212.head.investedFetchedAt === put.r.head.investedFetchedAt && last212.items.find((i) => i.json.month === mon212).json.putAsideCents === 138481)
+  const stop212 = asked.length; home(); launch(); await wait(4000); ok('and it stops asking', asked.length === stop212); there.close()
+
   const payer = state().pays.find((x) => x.cents === 90000); await page(`location.hash='payment/'+encodeURIComponent(${JSON.stringify(payer.id)})`); await wait(500); await press('+ New project'); await wait(200); await type('Nickname of the project', 'alpha'); await wait(200); await press('Use it')
   await until('a labelled payer is given by its nickname only', () => { const r = rows('income'); return r.items.some((x) => x.json.source === 'project:alpha' && x.json.count === 2 && x.json.cents === 181000) && !r.raw.includes(payer.name) })
   ok('a third app gets neither', more.every((x) => sh(`content query --uri content://io.github.dawidofski.finas.share/${x} 2>&1 || true`).includes('not_allowed')))
@@ -203,6 +232,7 @@ try {
   await tap(/^add( automatically| to home screen)?$/i); await wait(2500); home(); await shot('6-widget')
   const widgets = sh('dumpsys appwidget'); console.log(widgets.includes('Widget$Wide') && /views=android.widget.RemoteViews/.test(widgets) ? 'ok   the widget is on the home screen' : 'note the widget could not be placed by the test')
   sh(`am instrument -w ${me}.test/${me}.Pictures > /dev/null`); writeFileSync(`${out}/7-widgets.png`, raw('run-as', me, 'cat', 'files/widgets.png'))
+  const net = sh(`run-as ${me} cat files/net.txt`); console.log('note ' + net.trim().replace(/\n/g, ', ')); ok('Android lets it connect to nothing else', /^other SSLHandshakeException/m.test(net) && /^plain IOException/m.test(net)); console.log(/^there \d/m.test(net) ? 'ok   and to Trading 212 it does' : 'note Trading 212 itself was not reached from here')
 
   adb('reboot'); adb('wait-for-device'); await until('the phone restarts', () => sh('getprop sys.boot_completed').trim() === '1', 180); await wait(15000)
   const before = state().pays.length; post('three', 'Compra', 'Compra de 2,00 € en DESPUES')

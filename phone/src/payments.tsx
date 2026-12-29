@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { fold } from '../../src/lib/text'
 import { addDays, addMonths, incomeMonth, isDaily, monday, monthOf, unusual, weekend } from './figures'
 import { guess, keyOf } from './guess'
+import { isStocks, setStocks } from './stocks'
 import { subscriptions } from './subs'
 import { day, hour, recurs, sorted, type Every, type Is, type Payment, type State } from './model'
 import { amountOf, looksLikeAmount, read, teach, words } from './read'
@@ -113,7 +114,7 @@ export function Detail({ s, today, go, id }: Screen & { id: string }) {
   if (!p) return <><Back title="Payment" /><p>This payment is no longer here.</p></>
   const l = look(s, p), same = s.pays.filter((x) => x.key === p.key && x.id !== p.id), odd = unusual(s, p)
   const { subs, bills } = subscriptions(s, today), known = s.subs[p.key], often: Every | 'no' = [...subs, ...bills].find((x) => x.key === p.key)?.every ?? (known === undefined || known === 'no' ? 'no' : known === 'yes' ? 'month' : known)
-  const is = (v: Is | 'in' | 'out'): void => { save((x) => (v === 'in' ? turn(x, p.id, 'income') : v === 'out' ? turn(x, p.id, 'spend') : setIs(x, p.id, v))); phone.untell(p.id) }
+  const is = (v: Is | 'in' | 'out' | 'stocks'): void => { save((x) => (v === 'stocks' ? setStocks(x, p.id) : v === 'in' ? turn(x, p.id, 'income') : v === 'out' ? turn(x, p.id, 'spend') : setIs(x, p.id, v))); phone.untell(p.id) }
   return (
     <><Back title={p.name} />
       <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}><Icon of={l.icon} color={l.color} size={52} /><div><Num size={36}>{p.cents > 0 ? '+' : ''}{eur(p.cents > 0 ? p.cents : -p.cents)}</Num><p className="soft sm" style={{ marginTop: 6 }}>{weekday(day(p))} {date(day(p))}{p.src === 'old' ? '' : `, ${p.at.slice(11)}`}{isDelivery(p) ? ', food delivery' : ''}</p></div></div>
@@ -122,7 +123,7 @@ export function Detail({ s, today, go, id }: Screen & { id: string }) {
         <p className="sm soft" style={{ marginTop: 10 }}>{p.sure !== undefined ? `This was a guess, ${p.sure}% sure. Tap to confirm or change it.` : isPerson(p) ? 'Only for this payment: money sent to a person can be for anything.' : `Every ${p.name} payment follows this answer.`}</p></>}
       {isDaily(s, p) && <><h2>Planned or impulse?</h2><div className="chips wrap">{([['planned', 'Planned'], ['impulse', 'Impulse']] as const).map(([k, t]) => <Chip key={k} on={p.plan === k} tap={() => save((x) => note(x, p.id, { plan: p.plan === k ? undefined : k }))}>{t}</Chip>)}</div></>}
       {p.is === 'spend' && (p.worth !== undefined || worthDue(s, today).some((x) => x.id === p.id)) && <><h2>Worth it?</h2><div className="chips wrap">{([['yes', 'Yes'], ['no', 'No'], ['skip', 'Skip']] as const).map(([k, t]) => <Chip key={k} on={p.worth === k} tap={() => save((x) => note(x, p.id, { worth: p.worth === k ? undefined : k }))}>{t}</Chip>)}</div></>}
-      <h2>{p.cents > 0 ? 'What was this money?' : 'Is it spending?'}</h2><div className="chips wrap">{(p.cents > 0 ? ([['income', 'Income'], ['back', 'Paid back'], ['own', 'From my own account'], ['out', 'No, I paid this']] as const) : ([['spend', 'Yes'], ['in', 'No, it is income'], ['own', 'No, to my own account']] as const)).map(([k, t]) => <Chip key={k} on={p.is === k} tap={() => is(k)}>{t}</Chip>)}</div>
+      <h2>{p.cents > 0 ? 'What was this money?' : 'Is it spending?'}</h2><div className="chips wrap">{(p.cents > 0 ? ([['income', 'Income'], ['back', 'Paid back'], ['own', 'From my own account'], ['stocks', 'From Trading 212'], ['out', 'No, I paid this']] as const) : ([['spend', 'Yes'], ['in', 'No, it is income'], ['own', 'No, to my own account'], ['stocks', 'No, to Trading 212']] as const)).map(([k, t]) => <Chip key={k} on={k === 'stocks' ? isStocks(p) : p.is === k && !isStocks(p)} tap={() => is(k)}>{t}</Chip>)}</div>
       {p.is === 'spend' && <><h2>Is it recurring?</h2><div className="chips wrap">{([['no', 'No'], ['week', 'Every week'], ['month', 'Every month'], ['quarter', 'Every 3 months'], ['year', 'Every year']] as const).map(([k, t]) => <Chip key={k} on={often === k} tap={() => save((x) => ({ ...x, subs: { ...x.subs, [p.key]: k } }))}>{t}</Chip>)}</div>
         {often !== 'no' && <p className="sm soft" style={{ marginTop: 10 }}>Every {p.name} payment is kept out of the daily goal, and listed under Patterns, Subscriptions.</p>}</>}
       {p.is === 'income' && <><h2>For which month?</h2><div className="chips wrap">{[monthOf(p.at), addMonths(monthOf(p.at), 1)].map((m) => <Chip key={m} on={incomeMonth(p) === m} tap={() => save((x) => ({ ...x, pays: x.pays.map((q) => (q.id === p.id ? { ...q, month: m } : q)) }))}>{month(m)}</Chip>)}</div></>}

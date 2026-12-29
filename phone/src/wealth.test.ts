@@ -4,7 +4,7 @@ import { empty, type Balance, type Payment, type State } from './model'
 import { addOld, readOld } from './old'
 import { summaryOf } from './share'
 import { detailOf } from './detail'
-import { balanceDue, incomeOf, labelOf, monthEnd, nickname, periodOf, savingsAt, setLabel, typeBalance, unlabelled, wealthOf, wealthShare } from './wealth'
+import { incomeOf, labelOf, monthEnd, nickname, periodOf, savingsAt, setLabel, typeBalance, unlabelled, wealthOf, wealthShare } from './wealth'
 
 // Every name, amount and sentence here is invented.
 const T = '2027-03-10'
@@ -13,6 +13,7 @@ const pay = (at: string, cents: number, name: string, over: Partial<Payment> = {
 const MAIN = { id: 'm', name: 'Everyday', counts: true, main: true as const }, SAFE = { id: 's', name: 'Savings', counts: true }
 const typed = (acc: string, date: string, cents: number): Balance => ({ acc, date, cents })
 const fresh = (over: Partial<State> = {}): State => ({ ...empty(), set: true, cover: [{ from: '2026-12-01', to: null }], ...over })
+const NONE = { investedPaidInCents: null, investedValueCents: null, investedValueAt: null, investedCurrency: null, putAsideCents: null }
 const months = (s: State) => wealthOf(s, T).map((r) => [r.month, r.savingsCents, r.how])
 
 describe('savings over time', () => {
@@ -22,7 +23,7 @@ describe('savings over time', () => {
   })
   it('takes a typed balance for the month end it is within three days of, adding the accounts that count', () => {
     const s = fresh({ accounts: [MAIN, SAFE, { id: 'x', name: 'Not mine', counts: false }], balances: [typed('m', '2027-01-30', 100000), typed('s', '2027-02-02', 500000), typed('x', '2027-01-31', 999)] })
-    expect(savingsAt(s, '2027-01')).toEqual({ cents: 600000, how: 'entered' })
+    expect(savingsAt(s, '2027-01')).toMatchObject({ cents: 600000, how: 'entered' })
     expect([periodOf('2027-02-03'), periodOf('2027-02-04'), monthEnd('2027-02')]).toEqual(['2027-01', '2027-02', '2027-02-28'])
   })
   it('works out later months from money in and out, and says it is an estimate', () => {
@@ -45,15 +46,11 @@ describe('savings over time', () => {
     expect(savingsAt(fresh({ accounts: [MAIN, SAFE], balances }), '2026-12')).toBeNull()
     expect(savingsAt(fresh({ accounts: [MAIN], balances, cover: [{ from: '2026-01-01', to: '2027-03-01', old: true }] }), '2027-01')).toBeNull()
   })
-  it('keeps a real zero', () => { expect(savingsAt(fresh({ accounts: [MAIN], balances: [typed('m', '2027-01-31', 0)] }), '2027-01')).toEqual({ cents: 0, how: 'entered' }) })
-  it('keeps one typed balance an account a month, the last one typed', () => {
+  it('keeps a real zero', () => { expect(savingsAt(fresh({ accounts: [MAIN], balances: [typed('m', '2027-01-31', 0)] }), '2027-01')).toMatchObject({ cents: 0, how: 'entered' }) })
+  it('keeps every day a balance was typed for, and the last one typed for a day', () => {
     let s = fresh({ accounts: [MAIN] })
-    for (const [d, c] of [['2027-01-30', 1], ['2027-02-02', 2], ['2027-02-26', 3]] as const) s = typeBalance(s, 'm', d, c)
-    expect(s.balances.map((b) => [b.date, b.cents])).toEqual([['2027-02-02', 2], ['2027-02-26', 3]])
-  })
-  it('reminds only once a counted balance is older than 35 days', () => {
-    const at = (date: string) => balanceDue(fresh({ accounts: [MAIN], balances: [typed('m', date, 1)] }), T)
-    expect([at('2027-02-03'), at('2027-02-02'), balanceDue(fresh(), T), balanceDue(fresh({ accounts: [MAIN] }), T)]).toEqual([false, true, false, true])
+    for (const [d, c] of [['2027-01-30', 1], ['2027-02-02', 9], ['2027-02-02', 2], ['2027-02-26', 3]] as const) s = typeBalance(s, 'm', d, c)
+    expect(s.balances.map((b) => [b.date, b.cents])).toEqual([['2027-01-30', 1], ['2027-02-02', 2], ['2027-02-26', 3]])
   })
   it('takes real balances from the web app, and none across a hole in the statements', () => {
     const tx = (id: string, valueDate: string, amountCents: number, balanceCents: number, accountId = 'a') => ({ id, accountId, valueDate, amountCents, balanceCents, description: 'Pago en BAR', kind: 'spend', ingCategory: null, ingSubcategory: null, deletedAt: null, createdAt: 1, fileSeq: 100 - Number(id) })
@@ -64,7 +61,7 @@ describe('savings over time', () => {
     expect(s.balances).toEqual([{ acc: 'old.a', date: '2026-06-30', cents: 900, bank: true }, { acc: 'old.a', date: '2026-09-05', cents: 200, bank: true }])
     expect(wealthOf(s, T)).toEqual([])
     s = { ...s, accounts: s.accounts.map((a) => ({ ...a, counts: true })) }
-    expect(wealthOf(s, T)[0]).toEqual({ month: '2026-06', savingsCents: 900, currency: 'EUR', how: 'balance' })
+    expect(wealthOf(s, T)[0]).toMatchObject({ month: '2026-06', savingsCents: 900, currency: 'EUR', how: 'balance' })
   })
 })
 
@@ -105,7 +102,7 @@ describe('what another app gets of it', () => {
   it('says how far back it goes and which months are not wholly known', () => {
     expect(wealthShare(s, T)).toEqual({
       date: T, hidden: false,
-      wealth: { head: { first: '2027-01', lastBalance: '2027-01-31' }, items: [{ month: '2027-01', savingsCents: 100000, currency: 'EUR', how: 'entered' }, { month: '2027-02', savingsCents: 300000, currency: 'EUR', how: 'estimated' }] },
+      wealth: { head: { first: '2027-01', lastBalance: '2027-01-31', estimatedSince: '2027-01-31', investedSource: null, investedFetchedAt: null }, items: [{ month: '2027-01', savingsCents: 100000, currency: 'EUR', how: 'entered', ...NONE }, { month: '2027-02', savingsCents: 300000, currency: 'EUR', how: 'estimated', ...NONE }] },
       income: { head: { first: '2027-02', knownFrom: '2027-01-20', waiting: 0, incomplete: ['2027-01'] }, items: [{ month: '2027-02', source: 'undecided', cents: 200000, currency: 'EUR', count: 1 }] },
     })
   })
