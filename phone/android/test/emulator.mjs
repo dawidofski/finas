@@ -32,6 +32,8 @@ async function page(code) {
   return answer.result?.result?.value
 }
 const press = (t) => page(`(()=>{const e=[...document.querySelectorAll('button,a')].find(e=>e.innerText.trim()===${JSON.stringify(t)}&&!e.disabled);if(!e)throw new Error('no '+${JSON.stringify(t)}+' in: '+document.body.innerText.slice(0,600));e.click()})()`)
+/** Taps a switch, once it is there. */
+const flick = (label) => page(`(async()=>{for(let i=0;i<50;i++){const e=document.querySelector('[aria-label="${label}"]');if(e)return e.click();await new Promise(r=>setTimeout(r,200))}throw new Error('no switch ${label} in: '+document.body.innerText.slice(0,300))})()`)
 const words = () => page('document.body.innerText')
 /** Taps something outside the page, by the words on it. */
 async function tap(re) {
@@ -128,7 +130,7 @@ try {
   const first = reader(); ok('another app gets nothing before it is allowed', first.status === 'not_allowed' && first.json === null)
   sh(`am start -W -a android.intent.action.VIEW -d open:share -n ${me}/.Main > /dev/null`)
   await until('it is listed by name after asking', async () => (await words()).includes('Life Widget')); ok('and still gets nothing', reader().status === 'not_allowed'); await shot('4-share')
-  await page(`document.querySelector('[aria-label="Share totals with Life Widget"]').click()`)
+  await flick('Share totals with Life Widget')
   const got = await until('switched on, it gets the totals', () => { const r = reader('--es watch 1'); return r.status === 'ok' && r.json }), text = JSON.stringify(got)
   const spentNow = state().pays.filter((p) => p.is === 'spend').reduce((a, p) => a - p.cents, 0)
   ok('and they are right', got.money.month.spent === spentNow && got.money.days.length === 30 && got.money.categories.some((c) => c.name === 'Pets' && c.month === 300))
@@ -140,7 +142,7 @@ try {
   // Single payments: a switch of their own.
   const paths = ['payments', 'recurring', 'cover']
   ok('allowed for the totals only, it gets no single payment', paths.every((p) => { const r = rows(p); return r.status === 'not_allowed' && r.head === null && r.items.length === 0 }))
-  const flick = (label) => page(`document.querySelector('[aria-label="${label}"]').click()`), PAYS = 'Also share single payments with Life Widget'
+  const PAYS = 'Also share single payments with Life Widget'
   await page(`(()=>{const s=JSON.parse(Phone.load());s.pays.push({id:'old.x',at:'2025-03-04T12:00',cents:-1999,name:'Tienda Antigua',key:'TIENDA ANTIGUA',cat:'shop',is:'spend',src:'old'});s.cover.unshift({from:'2025-03-01',to:'2025-03-31',old:true});return Phone.save(JSON.stringify(s),Phone.rev())})()`)
   launch(); await page('location.hash="share"'); await wait(500); await flick(PAYS); await shot('4-share-payments')
   const every = await until('with the second switch on, it gets them', () => { const r = rows('payments', '--es changes 1'); return r.status === 'ok' && r }), mine = state().pays
@@ -222,7 +224,7 @@ try {
   const late = rows('income'); ok(`on a new day they are not ready first (${late.status})`, late.status === 'not_ready' && late.head === null); await until('and then they are', () => more.every((x) => { const r = rows(x); return r.status === 'ok' && r.head.date === day0 }), 60)
   launch(); await page('location.hash="share"'); await wait(500); await flick(WEALTH); await wait(300); ok('the third switch off leaves the other two', more.every((x) => rows(x).status === 'not_allowed') && rows('payments').status === 'ok' && reader().status === 'ok'); await flick(WEALTH); await wait(300)
   launch(); await page('location.hash="share"'); await wait(500); await flick(PAYS); await wait(300); ok('the second switch off leaves the totals', rows('payments').status === 'not_allowed' && reader().status === 'ok'); await flick(PAYS); await wait(300)
-  launch(); await page('location.hash="share"'); await wait(500); await page(`document.querySelector('[aria-label="Share totals with Life Widget"]').click()`); await wait(300); ok('both off with the first', rows('payments').status === 'not_allowed'); ok('and the third with them', more.every((x) => rows(x).status === 'not_allowed')); ok('switched off, it gets nothing again', reader().status === 'not_allowed' && reader().json === null)
+  launch(); await page('location.hash="share"'); await wait(500); await flick('Share totals with Life Widget'); await wait(300); ok('both off with the first', rows('payments').status === 'not_allowed'); ok('and the third with them', more.every((x) => rows(x).status === 'not_allowed')); ok('switched off, it gets nothing again', reader().status === 'not_allowed' && reader().json === null)
   launch(); await page('location.hash="backup"'); await wait(500)
   await page(`(async()=>{const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}))};for(const e of document.querySelectorAll('input[type=password]'))set(e,'invented words for a test')})()`)
   await press('Save to a file'); await wait(4000); ok('Android asks where to save', await tap(/^save$/i))
