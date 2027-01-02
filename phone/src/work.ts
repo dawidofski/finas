@@ -121,6 +121,15 @@ export function watch(s: State, access: boolean, today: string): State {
   return { ...s, cover: s.cover.flatMap((c) => (c.to !== null ? [c] : c.from <= until ? [{ ...c, to: until }] : [])) }
 }
 
+/** Android had stopped the listener without a word. The days from when it last listened until it did again are not known after all. */
+export function deafened(s: State, gap: { from: string; to: string } | undefined): State {
+  const id = gap && `${gap.from}|${gap.to}`
+  if (!gap || s.gap === id) return s
+  const { from, to } = gap
+  return { ...s, gap: id as string, cover: from >= to ? s.cover : s.cover.flatMap((c) => c.old || c.from >= to || (c.to !== null && c.to < from) ? [c] : [
+    ...(c.from < from ? [{ from: c.from, to: addDays(from, -1) }] : []), ...(c.to === null || c.to >= to ? [{ from: to, to: c.to }] : [])]) }
+}
+
 /** After the owner explained a sentence: everything waiting that it now fits is read. */
 export function readAgain(s: State): State {
   let state = s

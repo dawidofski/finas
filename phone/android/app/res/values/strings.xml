@@ -11,7 +11,7 @@
     <string name="wide">Today and the week</string>
     <string name="small">Today</string>
     <string name="row">One row, with cash</string>
-    <string name="add_cash">Add a cash payment</string>
+    <string name="add_cash">Add a payment</string>
     <string name="channel">Payments</string>
     <color name="wall">#e6ecf0</color>
     <bool name="day">true</bool>

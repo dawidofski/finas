@@ -3,8 +3,13 @@ package io.github.dawidofski.finas;
 import android.app.Notification;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
@@ -22,15 +27,76 @@ public final class Listener extends NotificationListenerService {
         return false;
     }
 
-    /** Some phones stop the service to save power and forget to start it again. */
-    static void nudge(Context c) {
-        if (allowed(c) && !connected) requestRebind(new ComponentName(c, Listener.class));
+    /** Allowed is not enough: Android may have stopped this service for memory and never started it again. Then nothing arrives. */
+    static boolean deaf(Context c) {
+        return !connected && Bridge.prefs(c).getBoolean("deaf", false);
+    }
+
+    static boolean reading(Context c) {
+        return allowed(c) && !deaf(c);
+    }
+
+    private static boolean checking;
+
+    /**
+     * Makes sure this service runs. Android normally starts it again within a moment; when it has not, it will not. requestRebind alone
+     * does nothing then, because Android still has it down as bound. Starting it from here completes the connection Android still holds;
+     * if not, letting go first makes the request count. Main thread only.
+     */
+    static void nudge(Context any) {
+        Context c = any.getApplicationContext();
+        if (connected) heard(c, true);
+        if (connected || checking || !allowed(c)) return;
+        checking = true;
+        Handler h = new Handler(Looper.getMainLooper());
+        h.postDelayed(() -> {
+            if (connected || !allowed(c)) {
+                checking = false;
+                return;
+            }
+            Bridge.prefs(c).edit().putBoolean("deaf", true).commit();
+            ComponentName me = new ComponentName(c, Listener.class);
+            ServiceConnection hold = new ServiceConnection() {
+                @Override public void onServiceConnected(ComponentName n, IBinder b) { }
+                @Override public void onServiceDisconnected(ComponentName n) { }
+            };
+            c.bindService(new Intent("android.service.notification.NotificationListenerService").setComponent(me), hold, Context.BIND_AUTO_CREATE);
+            h.postDelayed(() -> {
+                if (!connected && allowed(c)) {
+                    if (Build.VERSION.SDK_INT >= 34) requestUnbind(me);
+                    requestRebind(me);
+                }
+                h.postDelayed(() -> {
+                    c.unbindService(hold);
+                    checking = false;
+                    if (!connected) {
+                        Widget.all(c);
+                        Engine.run(c, null);
+                    }
+                }, 4_000);
+            }, 3_000);
+        }, 4_000);
+    }
+
+    /** When it last surely listened: what was missed since is unknown. Written down now and then, whatever app the notification was of. */
+    private static void heard(Context c, boolean now) {
+        SharedPreferences p = Bridge.prefs(c);
+        long t = System.currentTimeMillis();
+        if (now || Math.abs(t - p.getLong("heard", 0)) > 600_000) p.edit().putLong("heard", t).apply();
     }
 
     /** After a restart, or when access has just been given: what is still in the shade is picked up too. */
     @Override public void onListenerConnected() {
         connected = true;
         live = this;
+        SharedPreferences p = Bridge.prefs(this);
+        if (p.getBoolean("deaf", false)) {
+            long since = p.getLong("heard", 0);
+            SharedPreferences.Editor e = p.edit().remove("deaf");
+            if (since > 0) e.putLong("gapFrom", since).putLong("gapTo", System.currentTimeMillis());
+            e.commit();
+        }
+        heard(this, true);
         shade();
         Wake.plan(this);
         look();
@@ -40,6 +106,14 @@ public final class Listener extends NotificationListenerService {
         connected = false;
         live = null;
         look();
+    }
+
+    @Override public void onDestroy() {
+        if (live == this) {
+            connected = false;
+            live = null;
+        }
+        super.onDestroy();
     }
 
     private void shade() {
@@ -68,6 +142,7 @@ public final class Listener extends NotificationListenerService {
     }
 
     @Override public void onNotificationPosted(StatusBarNotification s) {
+        heard(this, false);
         if (keep(s)) Engine.run(this, null);
     }
 

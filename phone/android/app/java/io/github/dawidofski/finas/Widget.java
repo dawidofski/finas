@@ -61,7 +61,7 @@ abstract class Widget extends AppWidgetProvider {
 
     static Today today(Context c) {
         Today t = new Today();
-        t.access = Listener.allowed(c);
+        t.access = Listener.reading(c);
         t.lastRead = Store.of(c).newest();
         Calendar now = Calendar.getInstance();
         t.at = (now.get(Calendar.DAY_OF_WEEK) + 5) % 7;

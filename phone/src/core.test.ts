@@ -10,7 +10,7 @@ import { chance, patterns } from './patterns'
 import { read, teach } from './read'
 import { summaryOf } from './share'
 import { subscriptions } from './subs'
-import { addCategory, apply, fillIn, forAll, morning, note, onlyThis, readAgain, rescue, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, worthDue, type Notice } from './work'
+import { addCategory, apply, deafened, fillIn, forAll, morning, note, onlyThis, readAgain, rescue, setCategory, setIs, split, take, tellPayment, turn, unreadAgain, watch, widgetOf, worthDue, type Notice } from './work'
 
 // Every name, amount and sentence here is invented.
 const T = '2026-12-23'
@@ -46,6 +46,19 @@ describe('wording the app does not know', () => {
   it('survives characters that mean something in a pattern', () => {
     const t = teach('', 'Pago (+) [x] 3,00€ a B*C.', 3, [5, 5], -1)
     expect(read('', 'Pago (+) [x] 4,50€ a Z?Y.', [t])).toMatchObject({ cents: -450, name: 'Z?Y' })
+  })
+})
+
+describe('a listener that Android stopped', () => {
+  it('takes the days it missed out of the known ones, once, and leaves the web app\'s alone', () => {
+    const old = { from: '2026-11-01', to: '2026-12-20', old: true as const }, s = fresh({ cover: [old, { from: '2026-12-01', to: null }] }), gap = { from: '2026-12-10', to: '2026-12-12' }, t = deafened(s, gap)
+    expect(t.cover).toEqual([old, { from: '2026-12-01', to: '2026-12-09' }, { from: '2026-12-12', to: null }])
+    expect(deafened(t, gap)).toBe(t); expect(deafened(s, undefined)).toBe(s)
+  })
+  it('loses no day when it was back the same day, and finds the days again after access was off in between', () => {
+    const s = fresh(); expect(deafened(s, { from: T, to: T }).cover).toEqual(s.cover)
+    const off = watch(s, false, '2026-12-11'), on = watch(deafened(off, { from: '2026-12-09', to: '2026-12-14' }), true, '2026-12-14')
+    expect(on.cover).toEqual([{ from: '2026-12-01', to: '2026-12-08' }, { from: '2026-12-14', to: null }])
   })
 })
 

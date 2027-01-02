@@ -101,7 +101,10 @@ public final class Bridge {
     }
 
     @JavascriptInterface public String status() throws JSONException {
-        return new JSONObject().put("access", Listener.allowed(c)).put("bank", has(R.string.bank_package)).put("wallet", has(R.string.wallet_package)).put("version", version()).put("hiding", Listener.hiding()).put("tell", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
+        android.content.SharedPreferences p = prefs(c);
+        SimpleDateFormat day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        JSONObject gap = p.contains("gapFrom") ? new JSONObject().put("from", day.format(new Date(p.getLong("gapFrom", 0)))).put("to", day.format(new Date(p.getLong("gapTo", 0)))) : null;
+        return new JSONObject().put("access", Listener.reading(c)).put("deaf", Listener.allowed(c) && Listener.deaf(c)).putOpt("gap", gap).put("bank", has(R.string.bank_package)).put("wallet", has(R.string.wallet_package)).put("version", version()).put("hiding", Listener.hiding()).put("tell", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
             .put("now", new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.ROOT).format(new Date())).toString();
     }
 

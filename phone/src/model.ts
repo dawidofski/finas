@@ -81,6 +81,8 @@ export interface State {
   last: number
   /** Which correction of the reader the messages already dealt with were last held against. */
   reader?: number
+  /** The last stretch without a listener that was taken out of the known days. */
+  gap?: string
   /** Guesses made and guesses that were right, by Monday of the week. */
   score: Record<string, [number, number]>
   /** Read Google Wallet's notifications as well as ING's. */

@@ -40,7 +40,7 @@ export interface Phone {
   openFile(): void
   done(): void
 }
-export interface Status { access: boolean; bank: boolean; wallet: boolean; version: string; tell: boolean; widget: boolean; now: string }
+export interface Status { access: boolean; bank: boolean; wallet: boolean; version: string; tell: boolean; widget: boolean; now: string; /** Allowed, but Android has stopped the listener and it did not come back. */ deaf?: boolean; /** The last time it did come back: when it had last listened, and the day it did again. */ gap?: { from: string; to: string } }
 export interface Link { state: 'none' | 'on' | 'again'; why: string; ok: string | null }
 /** Another app that asked for the totals. */
 export interface Asker { id: string; name: string; on: boolean; /** Single payments as well. */ pays: boolean; /** Savings and income as well. */ wealth?: boolean }

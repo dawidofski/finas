@@ -40,6 +40,7 @@ public final class Wake extends BroadcastReceiver {
 
     /** None of them wakes the phone: a widget nobody looks at may wait. */
     static void plan(Context c) {
+        Watch.plan(c);
         at(c, DAY, 0, 0, 5);
         at(c, MORNING, 9, 0, 0);
         at(c, EVENING, 22, 5, 0);

@@ -78,7 +78,7 @@ export function Payments({ s, today, go }: Screen) {
       {days.map((d) => { const l = seen.filter((p) => day(p) === d), out = -l.filter((p) => p.is === 'spend').reduce((a, p) => a + p.cents, 0); return <section key={d}><div className="day"><span>{d === today ? 'Today' : d === addDays(today, -1) ? 'Yesterday' : `${weekday(d)} ${date(d)}${d.slice(0, 4) === today.slice(0, 4) ? '' : ` ${d.slice(0, 4)}`}`}</span><span>{out > 0 && !s.hide ? eur(out) : ''}</span></div>{l.map((p) => <Row key={p.id} s={s} p={p} go={go} />)}</section> })}
       {list.length === 0 && <p style={{ padding: '24px 0' }}>{F.search ? 'Nothing matches.' : on > 0 ? 'Nothing matches. Take a filter off to see more.' : 'No payments this month yet.'}</p>}
       {list.length > show && <button className="link" onClick={() => setShow(show + 100)}>Show more</button>}
-      <button className="link" onClick={() => go('cash')}>Add a cash payment</button></>
+      <button className="link" onClick={() => go('cash')}>Add a payment</button></>
   )
 }
 
@@ -192,16 +192,28 @@ function Hidden({ s, go, id }: Screen & { id: string }) {
   )
 }
 
+/** A payment no notification told of: cash, or one the app missed. */
 export function Cash({ s, today, go }: Screen) {
-  const [text, setText] = useState(''), [name, setName] = useState(''), [cat, setCat] = useState<string | null>(null), cents = typed(text), who = name.trim() || 'Cash'
+  const [text, setText] = useState(''), [name, setName] = useState(''), [cat, setCat] = useState<string | null>(null), [how, setHow] = useState<'cash' | 'card' | 'in'>('cash'), [on, setOn] = useState(today), [time, setTime] = useState('')
+  const cents = typed(text), who = name.trim() || (how === 'cash' ? 'Cash' : how === 'in' ? 'Income' : ''), day0 = on || today, ready = !!cents && who !== '' && day0 <= today
+  const twice = cents ? s.pays.find((p) => day(p) === day0 && Math.abs(p.cents) === cents && p.src !== 'old') : undefined
   const add = (): void => {
-    if (!cents) return
-    save((x) => { const key = keyOf(who), g = cat === null ? guess(x, key, who) : null; return { ...x, pays: [...x.pays, { id: `cash.${Date.now()}`, at: status().now.slice(0, 16), cents: -cents, name: who, key, cat: cat ?? g?.cat ?? 'other', ...(cat === null ? {} : { said: true as const }), ...(g?.sure === undefined ? {} : { sure: g.sure }), is: 'spend', src: 'cash' }] } })
+    if (!cents || !ready) return
+    const now = status().now.slice(0, 16), at = `${day0}T${time || (day0 === today ? now.slice(11) : '12:00')}`
+    save((x) => {
+      const key = keyOf(who), base = { id: `${how === 'cash' ? 'cash' : 'typed'}.${Date.now()}`, at, name: who, key, src: how === 'cash' ? 'cash' as const : 'notice' as const }
+      if (how === 'in') return { ...x, pays: [...x.pays, { ...base, cents, cat: null, is: 'income' }] }
+      const g = cat === null ? guess(x, key, who) : null
+      return { ...x, pays: [...x.pays, { ...base, cents: -cents, cat: cat ?? g?.cat ?? (how === 'cash' ? 'other' : null), ...(cat === null ? {} : { said: true as const }), ...(g?.sure === undefined ? {} : { sure: g.sure }), is: 'spend' }] }
+    })
     go('home')
   }
   return (
-    <><Back title="Cash payment" /><label className="field"><span>How much, in €</span><input type="text" inputMode="decimal" autoFocus value={text} onChange={(e) => setText(e.target.value)} /></label><label className="field"><span>Where (you can leave this out)</span><input type="text" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
-      <h2>For what?</h2><Pick s={s} on={cat} tap={setCat} />
-      <button className="main" style={{ width: '100%', marginTop: 24 }} disabled={!cents} onClick={add}>Add {cents ? eur(cents) : 'it'}</button><p className="soft sm" style={{ marginTop: 10 }}>Counted today, {date(today)}. Taking cash out of a machine is counted when ING reports it, so add only cash you had already.</p></>
+    <><Back title="Add a payment" /><div className="chips wrap">{([['cash', 'Cash'], ['card', 'Card or bank'], ['in', 'Money in']] as const).map(([k, t]) => <Chip key={k} on={how === k} tap={() => setHow(k)}>{t}</Chip>)}</div>
+      <label className="field"><span>How much, in €</span><input type="text" inputMode="decimal" autoFocus value={text} onChange={(e) => setText(e.target.value)} /></label><label className="field"><span>{how === 'cash' ? 'Where (you can leave this out)' : how === 'card' ? 'Shop, company or person' : 'From whom (you can leave this out)'}</span><input type="text" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
+      <div style={{ display: 'flex', gap: 12, marginTop: 14 }}><label style={{ flex: 3 }}><span className="sm">Day</span><input type="date" value={on} max={today} onChange={(e) => setOn(e.target.value)} /></label><label style={{ flex: 2 }}><span className="sm">Time, if known</span><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label></div>
+      {how !== 'in' && <><h2>For what?</h2><Pick s={s} on={cat} tap={setCat} /></>}
+      {twice && <p style={{ marginTop: 18 }}>There is already one of {eur(Math.abs(twice.cents))} that day: <b>{twice.name}</b>. Add it only if this is another.</p>}
+      <button className="main" style={{ width: '100%', marginTop: 24 }} disabled={!ready} onClick={add}>Add {cents ? eur(cents) : 'it'}</button><p className="soft sm" style={{ marginTop: 10 }}>{how === 'cash' ? 'Taking cash out of a machine is counted when ING reports it, so add only cash you had already.' : 'Only for what Finance missed. What ING tells it is added by itself.'}</p></>
   )
 }

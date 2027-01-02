@@ -69,7 +69,7 @@ export function Home({ s, today, go }: Screen) {
   return (
     <>
       <div className="top"><p><b>{weekday(today)} {date(today)}</b></p><Gear go={go} /></div>
-      {!st.access && <div className="note"><b>It cannot read your notifications</b><p className="sm">Payments are not being counted. Turn reading back on.</p><button onClick={() => phone.ask('access')}>Open the setting</button></div>}
+      {!st.access && <div className="note"><b>It cannot read your notifications</b><p className="sm">{st.deaf ? 'Android stopped it, and it did not start again. Turn Finance off and on in the setting.' : 'Payments are not being counted. Turn reading back on.'}</p><button onClick={() => phone.ask('access')}>Open the setting</button></div>}
       {hid[0] && <div className="note"><b>Android hid {hid.length === 1 ? 'a message' : `${hid.length} messages`} from {hid.every((u) => u.from) ? 'Google Wallet' : hid.some((u) => u.from) ? 'ING and Google Wallet' : 'ING'}</b><p className="sm">If it was a payment, it is not counted yet.</p><button onClick={() => go(`teach/${encodeURIComponent(hid[0]!.id)}`)}>Sort it out</button></div>}
       {odd.length > 0 && <div className="note"><b>{odd.every((u) => u.from) ? 'Google Wallet' : odd.some((u) => u.from) ? 'ING and Google Wallet' : 'ING'} sent {odd.length === 1 ? 'a sentence' : `${odd.length} sentences`} I do not know</b><p className="sm">Explain it once and the next one is read by itself. Until then it is not counted.</p><button onClick={() => go(`teach/${encodeURIComponent(odd[0]!.id)}`)}>Explain it</button></div>}
       <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}><div style={{ flex: 'none', lineHeight: 0 }}><Tile weekend={weekend(today)} left={g > 0 ? left / g : 0} size={132} /></div>
@@ -95,7 +95,7 @@ export function Home({ s, today, go }: Screen) {
       {newest.length === 0 && <p className="soft">Nothing yet. The next notification of a payment shows up here.</p>}
       {newest.map((p) => <div key={p.id}><Row s={s} p={p} go={go} />
         {p.sure !== undefined && p.cat !== null && isDaily(s, p) && <div className="row" style={{ alignItems: 'center' }}><p className="sm">Filed by itself, {p.sure}% sure.</p><span className="answer"><button className="link" onClick={() => { save((x) => apply(x, `cat|${p.id}|${p.cat}`, today)); phone.untell(p.id) }}>Right</button><button className="link" onClick={() => go(`payment/${encodeURIComponent(p.id)}`)}>Change</button></span></div>}</div>)}
-      <button className="link" onClick={() => go('cash')}>Add a cash payment</button>
+      <button className="link" onClick={() => go('cash')}>Add a payment</button>
     </>
   )
 }

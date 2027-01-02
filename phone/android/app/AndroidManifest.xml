@@ -18,6 +18,7 @@
         <service android:name=".Listener" android:exported="true" android:label="@string/app_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
+        <service android:name=".Watch" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".Stocks" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Open to every app on purpose: Share itself answers only those the owner switched on. Read only. -->
         <provider android:name=".Share" android:authorities="io.github.dawidofski.finas.share" android:exported="true" />

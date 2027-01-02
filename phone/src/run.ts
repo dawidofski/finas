@@ -8,7 +8,7 @@ import type { State } from './model'
 import { summaryOf } from './share'
 import { sweep, takeStocks, type Got } from './stocks'
 import { wealthShare } from './wealth'
-import { apply, morning, READER, rescue, take, tellPayment, watch, widgetOf, type Notice, type Tell } from './work'
+import { apply, deafened, morning, READER, rescue, take, tellPayment, watch, widgetOf, type Notice, type Tell } from './work'
 
 export const today = (): string => status().now.slice(0, 10)
 
@@ -25,8 +25,8 @@ export function show(): void {
 /** Takes in what is new, answers taps on notifications, tells the owner, and redraws the widget. The same with the app open or closed. */
 export function catchUp(): void {
   const day = today()
-  const access = status().access
-  change((s) => followBudgets(watch(s, access, day), day))
+  const { access, gap } = status()
+  change((s) => followBudgets(watch(deafened(s, gap), access, day), day))
   const taps = JSON.parse(phone.actions()) as string[]
   if (taps.length > 0) change((s) => taps.reduce((x, t) => apply(x, t, day), s))
   phone.wallet(current().wallet)

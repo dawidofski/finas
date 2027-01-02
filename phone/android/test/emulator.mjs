@@ -239,6 +239,14 @@ try {
   adb('reboot'); adb('wait-for-device'); await until('the phone restarts', () => sh('getprop sys.boot_completed').trim() === '1', 180); await wait(15000)
   const before = state().pays.length; post('three', 'Compra', 'Compra de 2,00 € en DESPUES')
   await until('after a restart it reads without being opened', () => state().pays.length === before + 1, 60)
+  // Android stops the app for memory again and again, and then no longer starts the listener.
+  const live = () => (/Live notification listeners[\s\S]*?Snoozed notification/.exec(sh('dumpsys notification'))?.[0] ?? '').includes(me)
+  home(); let kills = 0
+  for (; kills < 12 && (kills === 0 || live()); kills++) { await until(`killed, time ${kills + 1}`, () => { sh(`run-as ${me} sh -c 'kill -9 $(pidof ${me})' 2>/dev/null || true`); return true }); await wait(10000) }
+  console.log(`note after ${kills} kills the listener is ${live() ? 'still there' : 'gone'}`); console.log('note ' + sh(`dumpsys activity services ${me}/.Listener`).split('\n').filter((l) => /app=|[rR]estart|binder=/.test(l)).map((l) => l.trim()).join(', ')); ok('the listener is stopped and stays so', !live())
+  const held = state().pays.length; post('four', 'Compra', 'Compra de 3,00 € en SORDO'); await wait(1000); launch()
+  await until('opening the app starts the listener again', live, 40); await until('and what was still in the shade is counted', () => state().pays.length === held + 1)
+  ok('the half-hourly check is planned', sh(`dumpsys jobscheduler ${me}`).includes(`${me}/.Watch`))
   sh(`cmd notification disallow_listener ${bank}`); await wait(4000); launch()
   await until('it says so when it can no longer read', async () => (await words()).includes('cannot read your notifications')); await shot('8-no-access')
   ok('and stops calling days known', state().cover.every((c) => c.to !== null))
